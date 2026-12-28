@@ -1,0 +1,7 @@
+# Enciende el captcha emulado: `make captcha`. Los formularios públicos exigen su token,
+# por eso la suite de punta a punta corre sin este archivo.
+services:
+  api:
+    environment:
+      TURNSTILE_SITE_KEY: prueba-captcha-publica
+      TURNSTILE_SECRET_KEY: prueba-captcha-secreta

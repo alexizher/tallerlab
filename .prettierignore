@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+.next/
+dist/
+coverage/
+.pnpm-store/
+apps/e2e/resultados/
+apps/e2e/playwright-report/
+# Checkouts de trabajo anidados: pertenecen a otras ramas y no al repo actual.
+.worktrees/
+.claude/worktrees/
+

@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/src/generated
+**/.env
+**/.env.*
+.git
+apps/e2e/resultados

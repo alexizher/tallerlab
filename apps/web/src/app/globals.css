@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+/* Sin modo oscuro por ahora: dark: solo aplica bajo una clase .dark que no se usa. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-barlow);
+  --font-heading: var(--font-barlow-condensed);
+  --color-placa: var(--placa);
+  --color-grafito: var(--grafito);
+  --color-estado-listo: var(--estado-listo);
+  --color-estado-espera: var(--estado-espera);
+  --color-estado-alerta: var(--estado-alerta);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /* Paleta de TallerLab: concreto de taller, grafito, azul overol.
+     El amarillo placa solo se usa en el componente Placa. */
+  --concreto: #edeff0;
+  --grafito: #1b2228;
+  --overol: #1e4f8f;
+  --placa: #f5c400;
+  --estado-listo: #2d7a4b;
+  --estado-espera: #b26a00;
+  --estado-alerta: #b42318;
+
+  --background: var(--concreto);
+  --foreground: var(--grafito);
+  --card: #ffffff;
+  --card-foreground: var(--grafito);
+  --popover: #ffffff;
+  --popover-foreground: var(--grafito);
+  --primary: var(--overol);
+  --primary-foreground: #ffffff;
+  --secondary: #dfe3e6;
+  --secondary-foreground: var(--grafito);
+  --muted: #e2e6e9;
+  --muted-foreground: #56616b;
+  --accent: #dde6f2;
+  --accent-foreground: var(--overol);
+  --destructive: var(--estado-alerta);
+  --border: #cfd5da;
+  --input: #c3cad0;
+  --ring: var(--overol);
+  --chart-1: var(--overol);
+  --chart-2: var(--estado-listo);
+  --chart-3: var(--estado-espera);
+  --chart-4: #6b7a88;
+  --chart-5: var(--estado-alerta);
+  --radius: 0.5rem;
+  --sidebar: var(--grafito);
+  --sidebar-foreground: #e6eaed;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: var(--grafito);
+  --sidebar-accent: #2a333b;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #2f3942;
+  --sidebar-ring: #8fb3e6;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  a[href],
+  button:not(:disabled),
+  summary,
+  [role='button']:not([aria-disabled='true']),
+  label[for] {
+    cursor: pointer;
+  }
+  a[href]:focus-visible,
+  button:focus-visible,
+  summary:focus-visible,
+  [role='button']:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}

@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  unrs-resolver: true
+
+# CVE-2026-137199 (cross-spawn) y CVE-2026-121707 (effect): dependencias indirectas.
+overrides:
+  cross-spawn: ^7.1.0
+  effect: ^3.22.1
+  mysql2: '>=3.24.7'

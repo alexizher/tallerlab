@@ -1,0 +1,152 @@
+# Un contenedor por servicio. Se maneja con el Makefile de la raíz:
+#   make todo        levanta todo
+#   make db          levanta solo la base (igual con storage, emuladores, api y web)
+name: tallerlab
+
+services:
+  db:
+    image: public.ecr.aws/docker/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: tallerlab
+      POSTGRES_PASSWORD: tallerlab
+      POSTGRES_DB: tallerlab
+    ports:
+      - 127.0.0.1:55433:5432
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro,z
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U tallerlab -d tallerlab]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Volúmenes de 64 MB: con el tamaño por defecto (30 GB) SeaweedFS no crea
+  # ninguno cuando el disco tiene pocos GB libres, como en los runners de GitHub.
+  storage:
+    image: docker.io/chrislusf/seaweedfs:4.51
+    command: server -dir=/data -s3 -s3.port=8333 -master.volumeSizeLimitMB=64
+    ports:
+      - 127.0.0.1:8333:8333
+    volumes:
+      - storage-data:/data
+    # Sano solo cuando el volumen ya acepta escrituras (tarda unos segundos en
+    # registrarse con el maestro); antes de eso las subidas quedan esperando.
+    healthcheck:
+      test: [CMD-SHELL, wget -qO- http://127.0.0.1:9333/dir/assign | grep -q fid]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Reemplaza a correo, WhatsApp, Telegram, push, captcha y pagos.
+  emuladores:
+    build:
+      context: ..
+      dockerfile: infra/docker/emuladores.Dockerfile
+    environment:
+      HOST: 0.0.0.0
+      API_URL: http://api:3000
+      TELEGRAM_WEBHOOK_SECRET: prueba_webhook_telegram
+      WHATSAPP_APP_SECRET: prueba-secreto-whatsapp
+      PAGOSIM_P_CUST_ID_CLIENTE: '1000001'
+      PAGOSIM_P_KEY: prueba-llave-firma-pagosim
+    ports:
+      - 127.0.0.1:4010:4010
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/api.Dockerfile
+    environment:
+      DATABASE_URL: postgresql://tallerlab:tallerlab@db:5432/tallerlab
+      # Rol de aplicación, sin BYPASSRLS; lo crea db/init/02-rol-aplicacion.sql.
+      DATABASE_URL_APP: postgresql://tallerlab_app:tallerlab_app@db:5432/tallerlab
+      CORS_ORIGIN: http://localhost:3001
+      # Valores solo para desarrollo local.
+      NODE_ENV: development
+      JWT_SECRET: desarrollo-local-secreto-jwt-32-caracteres
+      OTP_PEPPER: desarrollo-local-pimienta-otp-32-caracteres
+      COOKIE_SECURE: 'false'
+      S3_ENDPOINT: http://storage:8333
+      S3_BUCKET: tallerlab
+      S3_ACCESS_KEY_ID: local
+      S3_SECRET_ACCESS_KEY: local
+      S3_CREAR_BUCKET: 'true'
+      APP_URL: http://localhost:3001
+      # Los enlaces de los correos llevan el subdominio del taller.
+      APP_URL_POR_TALLER: 'true'
+      # Servicios emulados: ninguna de estas llaves existe en un proveedor.
+      EMULADOR_URL: http://emuladores:4010
+      EMULADOR_PUBLICO_URL: http://localhost:4010
+      CORREO_API_KEY: prueba-llave-correo
+      CORREO_REMITENTE: TallerLab <avisos@tallerlab.example>
+      VAPID_PUBLIC_KEY: prueba-push-publica
+      VAPID_PRIVATE_KEY: prueba-push-privada
+      WHATSAPP_TOKEN: prueba-token-whatsapp
+      WHATSAPP_PHONE_ID: '1000001'
+      WHATSAPP_APP_SECRET: prueba-secreto-whatsapp
+      WHATSAPP_VERIFY_TOKEN: prueba-verificacion-whatsapp
+      WHATSAPP_NUMERO: '573000000000'
+      TELEGRAM_BOT_TOKEN: '1000001:prueba_token_telegram'
+      TELEGRAM_BOT_USUARIO: tallerlab_prueba_bot
+      TELEGRAM_WEBHOOK_SECRET: prueba_webhook_telegram
+      # `off` simula el cobro dentro de la API; `pagosim` usa la pasarela emulada.
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-pagosim}
+      PAGOSIM_PUBLIC_KEY: prueba-llave-publica
+      PAGOSIM_PRIVATE_KEY: prueba-llave-privada
+      PAGOSIM_P_CUST_ID_CLIENTE: '1000001'
+      PAGOSIM_P_KEY: prueba-llave-firma-pagosim
+      PAGOSIM_TEST: 'true'
+      PAYMENTS_PUBLIC_BASE_URL: http://web:3001
+      ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      ADMIN_EMAIL: admin@tallerlab.example
+      # La suite e2e entra varias veces por minuto desde la misma IP.
+      LIMITE_AUTH_POR_MINUTO: '50'
+      ADMIN_PASSWORD: admin-local-1234
+    ports:
+      - 127.0.0.1:3000:3000
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      emuladores:
+        condition: service_started
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+    environment:
+      # Cada taller es un subdominio: `taller-demo.localhost` en el navegador y
+      # `<slug>.web` dentro de esta red (los alias de abajo, para los e2e).
+      DOMINIO_BASE: localhost,web
+    networks:
+      default:
+        aliases:
+          - taller-demo.web
+          - segundo.web
+          - registrado.web
+          - vencido.web
+    ports:
+      - 127.0.0.1:3001:3001
+    depends_on:
+      - api
+
+  # Corredor de Playwright. No arranca con el resto: `make e2e`.
+  e2e:
+    profiles: [e2e]
+    build:
+      context: ..
+      dockerfile: infra/docker/e2e.Dockerfile
+    environment:
+      CI: '1'
+      E2E_URL: http://taller-demo.web:3001
+      EMULADORES_URL: http://emuladores:4010
+      DATABASE_URL: postgresql://tallerlab:tallerlab@db:5432/tallerlab
+    volumes:
+      - ../apps/e2e/resultados:/repo/apps/e2e/resultados:z
+
+volumes:
+  db-data:
+  storage-data:

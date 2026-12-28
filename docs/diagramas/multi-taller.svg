@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 552" role="img" aria-labelledby="titulo">
+<title id="titulo">Resolución del taller y separación entre acceso con RLS, plataforma y enlace público.</title>
+<style>
+  .fondo { fill: #ffffff; }
+  .caja { fill: #f6f7f9; stroke: #697383; stroke-width: 1.2; }
+  text { fill: #202936; font: 13px sans-serif; text-anchor: middle; }
+  .flecha { fill: none; stroke: #697383; stroke-width: 1.4; }
+  .punta { fill: #697383; }
+  .acento { stroke: #2166c1; }
+  text.acento { fill: #2166c1; stroke: none; }
+  @media (prefers-color-scheme: dark) {
+    .fondo { fill: #151b23; }
+    .caja { fill: #202a36; stroke: #a5b0bf; }
+    text { fill: #edf1f7; }
+    .flecha { stroke: #a5b0bf; }
+    .punta { fill: #a5b0bf; }
+    .acento { stroke: #83b8ff; }
+    text.acento { fill: #83b8ff; stroke: none; }
+  }
+</style>
+<rect class="fondo" width="1080" height="552"/>
+<rect class="caja" x="24" y="24" width="184" height="64" rx="6"/>
+<text x="116.0" y="51.0">Subdominio</text>
+<text x="116.0" y="69.0">proxy-api.ts</text>
+<rect class="caja" x="312" y="24" width="240" height="64" rx="6"/>
+<text x="432.0" y="60.0">ResolverTallerMiddleware</text>
+<rect class="caja" x="656" y="24" width="184" height="64" rx="6"/>
+<text x="748.0" y="51.0">ContextoTaller</text>
+<text x="748.0" y="69.0">tallerId</text>
+<line class="flecha" x1="208" y1="56" x2="312" y2="56"/>
+<polygon class="punta" points="312,56 305,52 305,60"/>
+<text x="260.0" y="46.0">X-Taller</text>
+<line class="flecha" x1="552" y1="56" x2="656" y2="56"/>
+<polygon class="punta" points="656,56 649,52 649,60"/>
+<text x="604.0" y="46.0">resuelve id</text>
+<rect class="caja" x="312" y="168" width="240" height="64" rx="6"/>
+<text x="432.0" y="195.0">PrismaPlataforma</text>
+<text x="432.0" y="213.0">rol dueño</text>
+<line class="flecha" x1="432" y1="88" x2="432" y2="168"/>
+<polygon class="punta" points="432,168 428,161 436,161"/>
+<text x="488" y="132">busca slug</text>
+<rect class="caja" x="656" y="168" width="184" height="64" rx="6"/>
+<text x="748.0" y="195.0">PrismaTaller</text>
+<text x="748.0" y="213.0">tallerlab_app</text>
+<line class="flecha" x1="748" y1="88" x2="748" y2="168"/>
+<polygon class="punta" points="748,168 744,161 752,161"/>
+<text x="796" y="132">contexto</text>
+<rect class="caja acento" x="656" y="312" width="184" height="64" rx="6"/>
+<text x="748.0" y="339.0">app.taller_id</text>
+<text x="748.0" y="357.0">RLS forzado</text>
+<line class="flecha" x1="748" y1="232" x2="748" y2="312"/>
+<polygon class="punta" points="748,312 744,305 752,305"/>
+<text x="804" y="276">fija contexto</text>
+<rect class="caja" x="888" y="312" width="168" height="64" rx="6"/>
+<text x="972.0" y="339.0">orden</text>
+<text x="972.0" y="357.0">taller_id</text>
+<line class="flecha" x1="840" y1="344" x2="888" y2="344"/>
+<polygon class="punta" points="888,344 881,340 881,348"/>
+<text x="864" y="332">filtra</text>
+<rect class="caja" x="24" y="384" width="240" height="64" rx="6"/>
+<text x="144.0" y="411.0">taller_de_enlace</text>
+<text x="144.0" y="429.0">tallerlab_enlace</text>
+<rect class="caja" x="360" y="384" width="200" height="64" rx="6"/>
+<text x="460.0" y="411.0">taller_id</text>
+<text x="460.0" y="429.0">del hash vigente</text>
+<line class="flecha" x1="264" y1="416" x2="360" y2="416"/>
+<polygon class="punta" points="360,416 353,412 353,420"/>
+<text x="312.0" y="406.0">resuelve</text>
+<rect class="caja" x="312" y="264" width="240" height="64" rx="6"/>
+<text x="432.0" y="291.0">taller · usuario</text>
+<text x="432.0" y="309.0">membresia</text>
+<line class="flecha" x1="432" y1="232" x2="432" y2="264"/>
+<polygon class="punta" points="432,264 428,257 436,257"/>
+<text x="484" y="252">consulta</text>
+</svg>

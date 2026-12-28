@@ -1,0 +1,1 @@
+ALTER TABLE "cobro" ADD COLUMN "razon" VARCHAR(500);

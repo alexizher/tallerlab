@@ -1,0 +1,22 @@
+{
+  "name": "@tallerlab/emuladores",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:ci": "vitest run"
+  },
+  "devDependencies": {
+    "@tallerlab/eslint-config": "workspace:*",
+    "@tallerlab/tsconfig": "workspace:*",
+    "@types/node": "^24.19.2",
+    "eslint": "^10.13.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

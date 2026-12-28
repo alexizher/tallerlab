@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 560" role="img" aria-labelledby="titulo">
+<title id="titulo">Peticiones web, persistencia y servicios externos conectados a la API.</title>
+<style>
+  .fondo { fill: #ffffff; }
+  .caja { fill: #f6f7f9; stroke: #697383; stroke-width: 1.2; }
+  text { fill: #202936; font: 13px sans-serif; text-anchor: middle; }
+  .flecha { fill: none; stroke: #697383; stroke-width: 1.4; }
+  .punta { fill: #697383; }
+  .acento { stroke: #2166c1; }
+  text.acento { fill: #2166c1; stroke: none; }
+  @media (prefers-color-scheme: dark) {
+    .fondo { fill: #151b23; }
+    .caja { fill: #202a36; stroke: #a5b0bf; }
+    text { fill: #edf1f7; }
+    .flecha { stroke: #a5b0bf; }
+    .punta { fill: #a5b0bf; }
+    .acento { stroke: #83b8ff; }
+    text.acento { fill: #83b8ff; stroke: none; }
+  }
+</style>
+<rect class="fondo" width="1024" height="560"/>
+<rect class="caja" x="24" y="24" width="152" height="64" rx="6"/>
+<text x="100.0" y="60.0">Navegador</text>
+<rect class="caja" x="272" y="24" width="152" height="64" rx="6"/>
+<text x="348.0" y="51.0">Web</text>
+<text x="348.0" y="69.0">Next.js</text>
+<rect class="caja" x="520" y="24" width="152" height="64" rx="6"/>
+<text x="596.0" y="51.0">API</text>
+<text x="596.0" y="69.0">NestJS</text>
+<line class="flecha" x1="176" y1="56" x2="272" y2="56"/>
+<polygon class="punta" points="272,56 265,52 265,60"/>
+<text x="224.0" y="46.0">HTTP /api</text>
+<line class="flecha" x1="424" y1="56" x2="520" y2="56"/>
+<polygon class="punta" points="520,56 513,52 513,60"/>
+<text x="472.0" y="46.0">X-Taller</text>
+<rect class="caja" x="816" y="24" width="184" height="64" rx="6"/>
+<text x="908.0" y="60.0">Postgres</text>
+<rect class="caja" x="816" y="136" width="184" height="64" rx="6"/>
+<text x="908.0" y="163.0">SeaweedFS</text>
+<text x="908.0" y="181.0">S3 local</text>
+<rect class="caja" x="816" y="248" width="184" height="64" rx="6"/>
+<text x="908.0" y="275.0">Correo</text>
+<text x="908.0" y="293.0">Emuladores</text>
+<rect class="caja" x="816" y="360" width="184" height="64" rx="6"/>
+<text x="908.0" y="396.0">PagoSim</text>
+<line class="flecha" x1="672" y1="56" x2="816" y2="56"/>
+<polygon class="punta" points="816,56 809,52 809,60"/>
+<text x="744.0" y="46.0">consulta</text>
+<path class="flecha" d="M 672 72 H 704 V 168 H 776"/>
+<line class="flecha" x1="776" y1="168" x2="816" y2="168"/>
+<polygon class="punta" points="816,168 809,164 809,172"/>
+<text x="752" y="156">archivos S3</text>
+<path class="flecha" d="M 672 80 H 688 V 280 H 776"/>
+<line class="flecha" x1="776" y1="280" x2="816" y2="280"/>
+<polygon class="punta" points="816,280 809,276 809,284"/>
+<text x="752" y="268">correo</text>
+<path class="flecha" d="M 672 88 H 672 V 392 H 776"/>
+<line class="flecha" x1="776" y1="392" x2="816" y2="392"/>
+<polygon class="punta" points="816,392 809,388 809,396"/>
+<text x="752" y="380">cobro</text>
+<rect class="caja" x="24" y="472" width="152" height="64" rx="6"/>
+<text x="100.0" y="508.0">PagoSim</text>
+<rect class="caja" x="336" y="472" width="152" height="64" rx="6"/>
+<text x="412.0" y="499.0">Web</text>
+<text x="412.0" y="517.0">proxy /api</text>
+<rect class="caja" x="648" y="472" width="352" height="64" rx="6"/>
+<text x="824.0" y="499.0">API</text>
+<text x="824.0" y="517.0">ConfirmacionPagoSimController</text>
+<line class="flecha" x1="176" y1="504" x2="336" y2="504"/>
+<polygon class="punta" points="336,504 329,500 329,508"/>
+<text x="256.0" y="494.0">webhook</text>
+<line class="flecha" x1="488" y1="504" x2="648" y2="504"/>
+<polygon class="punta" points="648,504 641,500 641,508"/>
+<text x="568.0" y="494.0">confirmación</text>
+</svg>

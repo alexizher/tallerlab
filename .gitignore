@@ -1,0 +1,23 @@
+node_modules/
+dist/
+coverage/
+.next/
+.turbo/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+**/src/generated/
+
+# Archivos que Next.js regenera para agentes
+apps/web/AGENTS.md
+apps/web/CLAUDE.md
+next-env.d.ts
+.pnpm-store/
+test-results/
+playwright-report/
+
+apps/e2e/resultados/
+junit.xml

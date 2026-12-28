@@ -1,0 +1,1439 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Por dónde llegó el cliente a reservar.
+enum OrigenReserva {
+  WEB
+  TELEGRAM
+}
+
+enum EstadoReserva {
+  ACTIVA
+  CUMPLIDA
+  CANCELADA
+  /// Pasó su día sin que la moto entrara. No frena otra reserva de la misma moto.
+  NO_LLEGO
+}
+
+enum EstadoOrden {
+  RESERVADA
+  RECIBIDA
+  EN_DIAGNOSTICO
+  EN_REPARACION
+  ESPERANDO_APROBACION
+  ESPERANDO_REPUESTO
+  CONTROL_CALIDAD
+  LISTA_PARA_ENTREGA
+  PAGADA
+  ENTREGADA
+  CANCELADA
+}
+
+enum ProcedenciaRepuesto {
+  INVENTARIO
+  COMPRADO_FUERA
+  TRAIDO_POR_CLIENTE
+}
+
+enum TipoLinea {
+  MANO_OBRA
+  REPUESTO
+}
+
+enum OrigenLinea {
+  PAQUETE
+  ADICIONAL
+}
+
+enum EstadoPropuesta {
+  PENDIENTE
+  ESPERANDO_PAGO
+  APROBADA
+  RECHAZADA
+}
+
+enum TipoMovimiento {
+  ENTRADA
+  SALIDA
+  AJUSTE
+}
+
+enum MetodoPago {
+  BREB
+  EFECTIVO
+  TARJETA
+  OTRO
+  TRANSFERENCIA
+}
+
+enum TipoPago {
+  ABONO_RECEPCION
+  ANTICIPO_PROPUESTA
+  CIERRE
+  DEVOLUCION
+}
+
+enum Canal {
+  PUSH
+  CORREO
+  WHATSAPP
+  TELEGRAM
+}
+
+enum PlanTaller {
+  BASICO
+  TALLER
+  PRO
+}
+
+enum FuncionPlan {
+  INVENTARIO
+  RECORDATORIOS_KM
+  CAJA_COMPLETA
+  DOMINIO_PROPIO
+}
+
+/// Nombre, precio y límites de cada plan. Los edita el panel de plataforma.
+model CatalogoPlan {
+  plan             PlanTaller    @id
+  nombre           String
+  /// COP al mes, IVA incluido.
+  precioMensualCop Int           @map("precio_mensual_cop")
+  /// Null en usuarios o bahías = ilimitado.
+  usuarios         Int?
+  bahias           Int?
+  whatsappMes      Int           @map("whatsapp_mes")
+  funciones        FuncionPlan[]
+
+  @@map("catalogo_plan")
+}
+
+/// Una sola fila: la prueba con la que arranca un taller nuevo.
+model CondicionesPrueba {
+  id   Int        @id @default(1)
+  plan PlanTaller
+  /// Null = los días de REGISTRO_DIAS_PRUEBA.
+  dias Int?
+
+  @@map("condiciones_prueba")
+}
+
+enum EstadoTaller {
+  PRUEBA
+  ACTIVO
+  SOLO_LECTURA
+  SUSPENDIDO
+}
+
+enum RolPersonal {
+  ADMIN
+  RECEPCION
+  MECANICO
+}
+
+enum ModoAccesoTaller {
+  AUTOMATICO
+  SOLO_LECTURA
+  ACTIVO
+}
+
+/// Taller de la plataforma: cada uno ve solo sus datos.
+model Taller {
+  cotizaciones             Cotizacion[]
+  compras                  Compra[]
+  lineasCompra             LineaCompra[]
+  plantillasCorreo         PlantillaCorreo[]
+  avisosCliente            AvisoCliente[]
+  solicitudesInvitado      SolicitudInvitado[]
+  id                       String              @id @default(uuid()) @db.Uuid
+  /// Subdominio: <slug>.tallerlab.example.
+  slug                     String              @unique
+  nombre                   String
+  plan                     PlanTaller
+  /// Plan que empieza con el siguiente periodo pagado.
+  planSiguiente            PlanTaller?         @map("plan_siguiente")
+  /// Límites y funciones propios del taller; lo que no está se hereda del plan.
+  ajustesPlan              Json                @default("{}") @map("ajustes_plan")
+  estado                   EstadoTaller
+  modoAcceso               ModoAccesoTaller    @default(AUTOMATICO) @map("modo_acceso")
+  pruebaHasta              DateTime?           @map("prueba_hasta")
+  /// No paga la suscripción: queda ACTIVO sin calcular el estado por fecha.
+  exentoCobro              Boolean             @default(false) @map("exento_cobro")
+  gratisHasta              DateTime?           @map("gratis_hasta")
+  precioMensualEspecialCop Int?                @map("precio_mensual_especial_cop")
+  creadoEn                 DateTime            @default(now()) @map("creado_en")
+
+  perfilCobro           PerfilCobro?
+  cobros                Cobro[]
+  periodosPagados       PeriodoPagado[]
+  avisosSuscripcion     AvisoSuscripcion[]
+  membresias            Membresia[]
+  clientes              Cliente[]
+  motos                 Moto[]
+  bahias                Bahia[]
+  paquetes              PaqueteServicio[]
+  paqueteRepuestos      PaqueteRepuesto[]
+  reservas              Reserva[]
+  ordenes               Orden[]
+  encuestas             EncuestaOrden[]
+  enlacesEncuesta       EnlaceEncuesta[]
+  checklists            ChecklistIngreso[]
+  lineasOrden           LineaOrden[]
+  propuestas            PropuestaRepuesto[]
+  evidencias            Evidencia[]
+  historialesOrden      HistorialEstadoOrden[]
+  pagos                 Pago[]
+  tarifasComision       TarifaComision[]
+  liquidacionesComision LiquidacionComision[]
+  cajasDiarias          CajaDiaria[]
+  egresosCaja           EgresoCaja[]
+  repuestos             Repuesto[]
+  movimientos           MovimientoInventario[]
+  proveedores           Proveedor[]
+  repuestosInstalados   RepuestoInstalado[]
+  configuracion         ConfiguracionTaller?
+  diasCerrados          DiaCerrado[]
+  avisosMantenimiento   AvisoMantenimiento[]
+  fallasConocidas       FallaConocida[]
+  kitsArrastre          KitArrastreTaller[]
+  outbox                Outbox[]
+  notificaciones        Notificacion[]
+  auditoria             Auditoria[]
+  refreshTokens         RefreshToken[]
+
+  @@map("taller")
+}
+
+enum EstadoPerfilCobro {
+  ACTIVO
+  EN_MORA
+  CANCELADO
+}
+
+enum EstadoCobro {
+  PENDIENTE
+  APROBADO
+  RECHAZADO
+  FALLIDO
+}
+
+/// Perfil de plataforma. El token y los identificadores personales sensibles se cifran.
+model PerfilCobro {
+  tallerId         String            @id @map("taller_id") @db.Uuid
+  pagosimClienteId  String            @unique @map("pagosim_cliente_id")
+  tokenCifrado     String            @map("token_cifrado")
+  marca            String?
+  ultimosCuatro    String?           @map("ultimos_cuatro") @db.VarChar(4)
+  nombre           String
+  apellido         String
+  email            String
+  tipoDocumento    String            @map("tipo_documento")
+  documentoCifrado String            @map("documento_cifrado")
+  ipCifrada        String?           @map("ip_cifrada")
+  estado           EstadoPerfilCobro @default(ACTIVO)
+  renovacionAuto   Boolean           @default(true) @map("renovacion_auto")
+  creadoEn         DateTime          @default(now()) @map("creado_en")
+
+  taller Taller @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+
+  @@map("perfil_cobro")
+}
+
+/// Cada fila es un intento. La migración evita dos cobros en curso o aprobados por periodo.
+model Cobro {
+  id               String      @id @default(uuid()) @db.Uuid
+  tallerId         String      @map("taller_id") @db.Uuid
+  periodoInicio    DateTime    @map("periodo_inicio")
+  periodoFin       DateTime    @map("periodo_fin")
+  plan             PlanTaller
+  valorCop         Int         @map("valor_cop")
+  intento          Int
+  estado           EstadoCobro @default(PENDIENTE)
+  bill             String      @unique
+  razon            String?     @db.VarChar(500)
+  refPagoSim         String?     @unique @map("ref_pagosim")
+  transaccionId    String?     @map("transaccion_id")
+  proximoReintento DateTime?   @map("proximo_reintento")
+  revisarDesde     DateTime?   @map("revisar_desde")
+  aplicadoEn       DateTime?   @map("aplicado_en")
+  /// Nombre, límites y funciones del plan al generar el cobro.
+  condiciones      Json?
+  creadoEn         DateTime    @default(now()) @map("creado_en")
+
+  taller  Taller         @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+  periodo PeriodoPagado?
+  avisos  AvisoCobro[]
+
+  @@unique([tallerId, id])
+  @@unique([tallerId, periodoInicio, intento])
+  @@index([estado, revisarDesde])
+  @@index([proximoReintento])
+  @@map("cobro")
+}
+
+/// Cobertura medio abierta [inicio, fin) asociada a un cobro del mismo taller.
+model PeriodoPagado {
+  id          String     @id @default(uuid()) @db.Uuid
+  tallerId    String     @map("taller_id") @db.Uuid
+  cobroId     String     @map("cobro_id") @db.Uuid
+  inicio      DateTime
+  fin         DateTime
+  plan        PlanTaller
+  /// Límites que rigen durante el periodo, aunque cambie el catálogo.
+  condiciones Json?
+
+  taller Taller @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+  cobro  Cobro  @relation(fields: [tallerId, cobroId], references: [tallerId, id], onDelete: Cascade)
+
+  @@unique([tallerId, cobroId])
+  @@unique([tallerId, inicio])
+  @@map("periodo_pagado")
+}
+
+/// Dónde trabaja cada persona del personal y con qué rol.
+model Membresia {
+  usuarioId String      @map("usuario_id") @db.Uuid
+  tallerId  String      @map("taller_id") @db.Uuid
+  rol       RolPersonal
+  activo    Boolean     @default(true)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  taller  Taller  @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, tallerId])
+  @@index([tallerId])
+  @@map("membresia")
+}
+
+model Usuario {
+  telegramChatId         String?   @unique @map("telegram_chat_id")
+  telegramCodigoHash     String?   @unique @map("telegram_codigo_hash")
+  telegramCodigoVenceEn  DateTime? @map("telegram_codigo_vence_en")
+  /// Tras cambiar la contraseña no se vincula hasta que venzan los tokens anteriores.
+  telegramBloqueadoHasta DateTime? @map("telegram_bloqueado_hasta")
+  telegramActualizacion  Int?      @map("telegram_actualizacion")
+  telegramCambioEn       DateTime? @map("telegram_cambio_en")
+  telegramProximoEnvio   DateTime? @map("telegram_proximo_envio")
+
+  comprasRegistradas Compra[]       @relation("CompraRegistradaPor")
+  comprasPagadas     Compra[]       @relation("CompraPagadaPor")
+  avisosCliente      AvisoCliente[]
+  id                 String         @id @default(uuid()) @db.Uuid
+  /// Null para clientes registrados en el mostrador que no tienen correo.
+  email              String?        @unique
+  /// Nombre del personal del taller. Los clientes lo tienen en Cliente.
+  nombre             String?
+  hashPassword       String?        @map("hash_password")
+  activo             Boolean        @default(true)
+  /// Soporte de la plataforma (el de ADMIN_EMAIL): sin membresía, entra a cualquier taller.
+  superadmin         Boolean        @default(false)
+  creadoEn           DateTime       @default(now()) @map("creado_en")
+
+  clientes              Cliente[]
+  membresias            Membresia[]
+  ordenes               Orden[]                @relation("MecanicoOrden")
+  movimientos           MovimientoInventario[]
+  pagos                 Pago[]
+  tarifasComision       TarifaComision[]
+  liquidacionesComision LiquidacionComision[]
+  lineasComision        LineaOrden[]           @relation("MecanicoLinea")
+  cajasAbiertas         CajaDiaria[]
+  egresosCaja           EgresoCaja[]
+  notificaciones        Notificacion[]
+  suscripciones         SuscripcionPush[]
+  auditoria             Auditoria[]
+  codigosOtp            CodigoOtp[]
+  refreshTokens         RefreshToken[]
+  enlacesClave          EnlaceClave[]
+
+  @@map("usuario")
+}
+
+/// Enlace de un solo uso para que alguien del personal ponga su contraseña.
+model EnlaceClave {
+  id        String    @id @default(uuid()) @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  /// SHA-256 del token; el token solo viaja en el correo.
+  hash      String    @unique
+  expiraEn  DateTime  @map("expira_en")
+  usadoEn   DateTime? @map("usado_en")
+  creadoEn  DateTime  @default(now()) @map("creado_en")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("enlace_clave")
+}
+
+model Cliente {
+  cotizaciones             Cotizacion[]
+  avisosVistosEn           DateTime?    @map("avisos_vistos_en")
+  id                       String       @id @default(uuid()) @db.Uuid
+  tallerId                 String       @map("taller_id") @db.Uuid
+  usuarioId                String       @map("usuario_id") @db.Uuid
+  nombre                   String
+  documentoCifrado         String?      @map("documento_cifrado")
+  telefonoCifrado          String?      @map("telefono_cifrado")
+  /// HMAC del celular normalizado: permite encontrar al cliente sin descifrar.
+  telefonoBusqueda         String?      @map("telefono_busqueda")
+  aceptaTratamientoDatosEn DateTime     @map("acepta_tratamiento_datos_en")
+  ultimoMensajeWhatsappEn  DateTime?    @map("ultimo_mensaje_whatsapp_en")
+  avisoPush                Boolean      @default(true) @map("aviso_push")
+  avisoCorreo              Boolean      @default(true) @map("aviso_correo")
+  avisoWhatsapp            Boolean      @default(true) @map("aviso_whatsapp")
+  /// El cliente pidió borrar sus datos; el taller decide qué debe conservar por ley.
+  borradoSolicitadoEn      DateTime?    @map("borrado_solicitado_en")
+  /// La administración borró los datos personales; órdenes, pagos y motos se conservan.
+  borradoAtendidoEn        DateTime?    @map("borrado_atendido_en")
+  archivadoEn              DateTime?    @map("archivado_en")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+  motos   Moto[]
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, usuarioId])
+  @@unique([tallerId, telefonoBusqueda])
+  @@map("cliente")
+}
+
+model Moto {
+  cotizaciones       Cotizacion[]
+  id                 String       @id @default(uuid()) @db.Uuid
+  tallerId           String       @map("taller_id") @db.Uuid
+  clienteId          String       @map("cliente_id") @db.Uuid
+  placa              String
+  marca              String
+  modelo             String
+  /// Null: el cliente la registró al reservar sin saber el año.
+  anio               Int?
+  /// Null: se registró sin ese dato.
+  motor              TipoMotor?
+  /// Null solo en un eléctrico (lo exige un CHECK).
+  cilindraje         Int?
+  kmActual           Int          @map("km_actual")
+  kmActualEn         DateTime     @map("km_actual_en")
+  kmDiario           Decimal?     @map("km_diario") @db.Decimal(8, 2)
+  venceSoat          DateTime?    @map("vence_soat") @db.Date
+  venceTecnomecanica DateTime?    @map("vence_tecnomecanica") @db.Date
+  /// Enlace secreto para que el dueño vea la moto sin cuenta. Null hasta que el taller lo pida.
+  /// SHA-256 (hex) del token del enlace público. El token en claro no se guarda.
+  enlaceHash         String?      @unique @map("enlace_hash")
+  /// Desde este momento el enlace deja de servir. Se renueva al abrir o entregar una orden.
+  enlaceVenceEn      DateTime?    @map("enlace_vence_en")
+
+  cliente    Cliente              @relation(fields: [clienteId], references: [id])
+  reservas   Reserva[]
+  ordenes    Orden[]
+  instalados RepuestoInstalado[]
+  avisos     AvisoMantenimiento[]
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, placa])
+  @@index([clienteId])
+  /// El bot busca la placa en todos los talleres.
+  @@index([placa])
+  @@map("moto")
+}
+
+model Bahia {
+  id       String    @id @default(uuid()) @db.Uuid
+  tallerId String    @map("taller_id") @db.Uuid
+  nombre   String
+  activa   Boolean   @default(true)
+  reservas Reserva[]
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, nombre])
+  @@map("bahia")
+}
+
+model PaqueteServicio {
+  id               String            @id @default(uuid()) @db.Uuid
+  tallerId         String            @map("taller_id") @db.Uuid
+  nombre           String
+  descripcion      String?
+  precioManoObra   Decimal           @map("precio_mano_obra") @db.Decimal(12, 2)
+  minutosEstimados Int               @map("minutos_estimados")
+  /// Kilometraje de la revisión del fabricante, si el paquete es una de ellas.
+  kilometraje      Int?
+  /// Lista de lo que el mecánico revisa en este servicio, en orden.
+  revisiones       String[]          @default([])
+  activo           Boolean           @default(true)
+  repuestos        PaqueteRepuesto[]
+  reservas         Reserva[]
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, nombre])
+  @@map("paquete_servicio")
+}
+
+model PaqueteRepuesto {
+  paqueteId  String  @map("paquete_id") @db.Uuid
+  tallerId   String  @map("taller_id") @db.Uuid
+  repuestoId String  @map("repuesto_id") @db.Uuid
+  cantidad   Decimal @db.Decimal(10, 2)
+
+  paquete  PaqueteServicio @relation(fields: [paqueteId], references: [id])
+  repuesto Repuesto        @relation(fields: [repuestoId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@id([paqueteId, repuestoId])
+  @@index([tallerId])
+  @@map("paquete_repuesto")
+}
+
+model Reserva {
+  id           String        @id @default(uuid()) @db.Uuid
+  tallerId     String        @map("taller_id") @db.Uuid
+  motoId       String        @map("moto_id") @db.Uuid
+  /// Sin paquete es una revisión: el cliente no sabe qué tiene la moto.
+  paqueteId    String?       @map("paquete_id") @db.Uuid
+  /// Lo que el cliente cuenta que le pasa a la moto, opcional.
+  motivo       String?       @db.VarChar(500)
+  bahiaId      String        @map("bahia_id") @db.Uuid
+  inicio       DateTime
+  fin          DateTime
+  estado       EstadoReserva @default(ACTIVA)
+  origen       OrigenReserva @default(WEB)
+  creadaEn     DateTime      @default(now()) @map("creada_en")
+  /// El cliente respondió "Voy" al recordatorio. Se borra si la cita cambia de hora.
+  confirmadaEn DateTime?     @map("confirmada_en")
+
+  moto    Moto             @relation(fields: [motoId], references: [id])
+  paquete PaqueteServicio? @relation(fields: [paqueteId], references: [id], onDelete: Restrict)
+  bahia   Bahia            @relation(fields: [bahiaId], references: [id])
+  orden   Orden?
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([bahiaId, inicio])
+  @@map("reserva")
+}
+
+model Orden {
+  cotizacion         Cotizacion?
+  id                 String      @id @default(uuid()) @db.Uuid
+  tallerId           String      @map("taller_id") @db.Uuid
+  /// Número consecutivo que ve la gente (orden 1, 2, 3...).
+  /// Consecutivo por taller: max(numero) + 1 con el taller bloqueado.
+  numero             Int
+  reservaId          String?     @unique @map("reserva_id") @db.Uuid
+  motoId             String      @map("moto_id") @db.Uuid
+  mecanicoId         String?     @map("mecanico_id") @db.Uuid
+  estado             EstadoOrden
+  kmIngreso          Int         @map("km_ingreso")
+  gasolinaIngreso    Int         @map("gasolina_ingreso")
+  /// Lo que el cliente dice que tiene la moto, cuando entra por una falla y no por un paquete.
+  fallaReportada     String?     @map("falla_reportada")
+  firmaIngresoKey    String      @map("firma_ingreso_key")
+  firmaEntregaKey    String?     @map("firma_entrega_key")
+  /// Comprobante de la transferencia que sube el cliente (imagen o PDF).
+  comprobantePagoKey String?     @map("comprobante_pago_key")
+  /// Medio con el que el cliente dijo en recepción que va a pagar.
+  medioPrevisto      MetodoPago? @map("medio_previsto")
+  entregadaEn        DateTime?   @map("entregada_en")
+  total              Decimal     @default(0) @db.Decimal(12, 2)
+  version            Int         @default(0)
+  creadaEn           DateTime    @default(now()) @map("creada_en")
+  actualizadaEn      DateTime    @updatedAt @map("actualizada_en")
+
+  reserva        Reserva?               @relation(fields: [reservaId], references: [id])
+  moto           Moto                   @relation(fields: [motoId], references: [id])
+  mecanico       Usuario?               @relation("MecanicoOrden", fields: [mecanicoId], references: [id])
+  checklist      ChecklistIngreso[]
+  lineas         LineaOrden[]
+  propuestas     PropuestaRepuesto[]
+  evidencias     Evidencia[]
+  movimientos    MovimientoInventario[]
+  instalados     RepuestoInstalado[]
+  pagos          Pago[]
+  historial      HistorialEstadoOrden[]
+  fallas         FallaConocida[]
+  encuesta       EncuestaOrden?
+  enlaceEncuesta EnlaceEncuesta?
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, numero])
+  @@index([estado])
+  @@index([motoId])
+  @@map("orden")
+}
+
+/// Calificación opcional del cliente al recibir la moto. Una por orden.
+model EncuestaOrden {
+  ordenId    String   @id @map("orden_id") @db.Uuid
+  tallerId   String   @map("taller_id") @db.Uuid
+  /// De 1 a 5; la base lo exige con un CHECK.
+  estrellas  Int      @db.SmallInt
+  comentario String?
+  creadaEn   DateTime @default(now()) @map("creada_en")
+
+  orden Orden @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId, creadaEn])
+  @@map("encuesta_orden")
+}
+
+/// Enlace de un solo uso para calificar sin cuenta; deja de servir al responder la encuesta.
+model EnlaceEncuesta {
+  ordenId      String   @id @map("orden_id") @db.Uuid
+  tallerId     String   @map("taller_id") @db.Uuid
+  hash         String   @unique
+  tokenCifrado String   @map("token_cifrado")
+  venceEn      DateTime @map("vence_en")
+
+  orden  Orden  @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@map("enlace_encuesta")
+}
+
+model ChecklistIngreso {
+  id       String  @id @default(uuid()) @db.Uuid
+  tallerId String  @map("taller_id") @db.Uuid
+  ordenId  String  @map("orden_id") @db.Uuid
+  /// Orden en que se registró el punto; la foto i corresponde a la posición i.
+  posicion Int     @default(0)
+  item     String
+  estado   String
+  nota     String?
+  fotoKey  String? @map("foto_key")
+
+  orden Orden @relation(fields: [ordenId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@map("checklist_ingreso")
+}
+
+model LineaOrden {
+  mecanicoId     String?              @map("mecanico_id") @db.Uuid
+  mecanico       Usuario?             @relation("MecanicoLinea", fields: [mecanicoId], references: [id], onDelete: SetNull)
+  procedencia    ProcedenciaRepuesto?
+  marca          String?
+  vidaDefinida   Boolean              @default(false) @map("vida_definida")
+  vidaKm         Int?                 @map("vida_km")
+  vidaTiempo     Int?                 @map("vida_tiempo")
+  vidaUnidad     String               @default("DIAS") @map("vida_unidad")
+  id             String               @id @default(uuid()) @db.Uuid
+  tallerId       String               @map("taller_id") @db.Uuid
+  ordenId        String               @map("orden_id") @db.Uuid
+  propuestaId    String?              @unique @map("propuesta_id") @db.Uuid
+  tipo           TipoLinea
+  repuestoId     String?              @map("repuesto_id") @db.Uuid
+  descripcion    String
+  cantidad       Decimal              @db.Decimal(10, 2)
+  precioUnitario Decimal              @map("precio_unitario") @db.Decimal(12, 2)
+  origen         OrigenLinea
+
+  orden     Orden              @relation(fields: [ordenId], references: [id])
+  repuesto  Repuesto?          @relation(fields: [repuestoId], references: [id])
+  propuesta PropuestaRepuesto? @relation(fields: [propuestaId], references: [id], onDelete: SetNull)
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([ordenId])
+  @@map("linea_orden")
+}
+
+model PropuestaRepuesto {
+  procedencia            ProcedenciaRepuesto?
+  marca                  String?
+  vidaDefinida           Boolean              @default(false) @map("vida_definida")
+  vidaKm                 Int?                 @map("vida_km")
+  vidaTiempo             Int?                 @map("vida_tiempo")
+  vidaUnidad             String               @default("DIAS") @map("vida_unidad")
+  id                     String               @id @default(uuid()) @db.Uuid
+  tallerId               String               @map("taller_id") @db.Uuid
+  ordenId                String               @map("orden_id") @db.Uuid
+  /// Repuesto o mano de obra cotizada tras el diagnóstico.
+  tipo                   TipoLinea            @default(REPUESTO)
+  repuestoId             String?              @map("repuesto_id") @db.Uuid
+  descripcion            String
+  cantidad               Decimal              @db.Decimal(10, 2)
+  precioUnitario         Decimal              @map("precio_unitario") @db.Decimal(12, 2)
+  motivo                 String
+  estado                 EstadoPropuesta      @default(PENDIENTE)
+  resueltaEn             DateTime?            @map("resuelta_en")
+  resueltaPor            String?              @map("resuelta_por") @db.Uuid
+  /// La decidió quien tenía el enlace de la moto, sin entrar con su cuenta.
+  resueltaPorEnlace      Boolean              @default(false) @map("resuelta_por_enlace")
+  /// El repuesto se compra con plata del cliente: no se aprueba hasta que pague.
+  requierePagoAnticipado Boolean              @default(false) @map("requiere_pago_anticipado")
+  /// Comprobante del anticipo que sube el cliente.
+  comprobanteKey         String?              @map("comprobante_key")
+  creadaEn               DateTime             @default(now()) @map("creada_en")
+
+  orden      Orden       @relation(fields: [ordenId], references: [id])
+  repuesto   Repuesto?   @relation(fields: [repuestoId], references: [id])
+  evidencias Evidencia[]
+  pago       Pago?
+  lineaOrden LineaOrden?
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([ordenId])
+  @@map("propuesta_repuesto")
+}
+
+model Evidencia {
+  id          String   @id @default(uuid()) @db.Uuid
+  tallerId    String   @map("taller_id") @db.Uuid
+  propuestaId String?  @map("propuesta_id") @db.Uuid
+  ordenId     String   @map("orden_id") @db.Uuid
+  keyR2       String   @map("key_r2")
+  mime        String
+  bytes       Int
+  creadaPor   String   @map("creada_por") @db.Uuid
+  creadaEn    DateTime @default(now()) @map("creada_en")
+
+  propuesta PropuestaRepuesto? @relation(fields: [propuestaId], references: [id])
+  orden     Orden              @relation(fields: [ordenId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@map("evidencia")
+}
+
+model Repuesto {
+  lineasCompra  LineaCompra[]
+  id            String        @id @default(uuid()) @db.Uuid
+  tallerId      String        @map("taller_id") @db.Uuid
+  sku           String
+  nombre        String
+  marca         String?
+  costoPromedio Decimal       @default(0) @map("costo_promedio") @db.Decimal(12, 2)
+  precioVenta   Decimal       @map("precio_venta") @db.Decimal(12, 2)
+  stock         Decimal       @default(0) @db.Decimal(10, 2)
+  stockMinimo   Decimal       @default(0) @map("stock_minimo") @db.Decimal(10, 2)
+  vidaKm        Int?          @map("vida_km")
+  vidaDias      Int?          @map("vida_dias")
+
+  paquetes    PaqueteRepuesto[]
+  lineas      LineaOrden[]
+  propuestas  PropuestaRepuesto[]
+  movimientos MovimientoInventario[]
+  instalados  RepuestoInstalado[]
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, sku])
+  @@map("repuesto")
+}
+
+model MovimientoInventario {
+  lineaCompraId String?        @unique @map("linea_compra_id") @db.Uuid
+  lineaCompra   LineaCompra?   @relation(fields: [lineaCompraId], references: [id])
+  id            String         @id @default(uuid()) @db.Uuid
+  tallerId      String         @map("taller_id") @db.Uuid
+  repuestoId    String         @map("repuesto_id") @db.Uuid
+  tipo          TipoMovimiento
+  cantidad      Decimal        @db.Decimal(10, 2)
+  costoUnitario Decimal        @map("costo_unitario") @db.Decimal(12, 2)
+  ordenId       String?        @map("orden_id") @db.Uuid
+  proveedorId   String?        @map("proveedor_id") @db.Uuid
+  usuarioId     String         @map("usuario_id") @db.Uuid
+  motivo        String
+  creadoEn      DateTime       @default(now()) @map("creado_en")
+
+  repuesto  Repuesto   @relation(fields: [repuestoId], references: [id])
+  orden     Orden?     @relation(fields: [ordenId], references: [id])
+  proveedor Proveedor? @relation(fields: [proveedorId], references: [id])
+  usuario   Usuario    @relation(fields: [usuarioId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([repuestoId, creadoEn])
+  @@map("movimiento_inventario")
+}
+
+model Proveedor {
+  correo      String?
+  compras     Compra[]
+  id          String                 @id @default(uuid()) @db.Uuid
+  tallerId    String                 @map("taller_id") @db.Uuid
+  nombre      String
+  nit         String?
+  telefono    String?
+  movimientos MovimientoInventario[]
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, nit])
+  @@map("proveedor")
+}
+
+model RepuestoInstalado {
+  procedencia   ProcedenciaRepuesto?
+  marca         String?
+  descripcion   String?
+  vidaKm        Int?                 @map("vida_km")
+  vidaDias      Int?                 @map("vida_dias")
+  vidaTiempo    Int?                 @map("vida_tiempo")
+  vidaUnidad    String               @default("DIAS") @map("vida_unidad")
+  id            String               @id @default(uuid()) @db.Uuid
+  tallerId      String               @map("taller_id") @db.Uuid
+  motoId        String               @map("moto_id") @db.Uuid
+  repuestoId    String?              @map("repuesto_id") @db.Uuid
+  ordenId       String               @map("orden_id") @db.Uuid
+  kmInstalacion Int                  @map("km_instalacion")
+  instaladoEn   DateTime             @map("instalado_en")
+  garantiaHasta DateTime?            @map("garantia_hasta") @db.Date
+  reemplazadoEn DateTime?            @map("reemplazado_en")
+
+  moto     Moto      @relation(fields: [motoId], references: [id])
+  repuesto Repuesto? @relation(fields: [repuestoId], references: [id], onDelete: Restrict)
+  orden    Orden     @relation(fields: [ordenId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([motoId])
+  @@map("repuesto_instalado")
+}
+
+model Pago {
+  id             String     @id @default(uuid()) @db.Uuid
+  tallerId       String     @map("taller_id") @db.Uuid
+  ordenId        String     @map("orden_id") @db.Uuid
+  valor          Decimal    @db.Decimal(12, 2)
+  metodo         MetodoPago
+  tipo           TipoPago   @default(CIERRE)
+  /// Anticipo de una propuesta; único para que no se cobre dos veces.
+  propuestaId    String?    @unique @map("propuesta_id") @db.Uuid
+  comprobanteKey String?    @map("comprobante_key")
+  /// Solo en DEVOLUCION: por qué se devolvió o a quién se entregó.
+  nota           String?
+  registradoPor  String     @map("registrado_por") @db.Uuid
+  registradoEn   DateTime   @default(now()) @map("registrado_en")
+
+  orden     Orden              @relation(fields: [ordenId], references: [id])
+  usuario   Usuario            @relation(fields: [registradoPor], references: [id])
+  propuesta PropuestaRepuesto? @relation(fields: [propuestaId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@map("pago")
+}
+
+/// Qué vehículos recibe el taller. El tipo de cada vehículo sale de su placa.
+enum VehiculosAtendidos {
+  MOTOS
+  CARROS
+  AMBOS
+}
+
+enum TipoMotor {
+  GASOLINA
+  DIESEL
+  HIBRIDO
+  ELECTRICO
+}
+
+enum TipoVehiculo {
+  MOTO
+  CARRO
+}
+
+model ConfiguracionTaller {
+  id              String             @id @default(uuid()) @db.Uuid
+  tallerId        String             @unique @map("taller_id") @db.Uuid
+  nombre          String
+  nit             String?
+  /// Nombre legal del responsable de los datos, para la política (Ley 1581).
+  razonSocial     String?            @map("razon_social")
+  /// Correo donde los clientes ejercen sus derechos sobre sus datos.
+  correoContacto  String?            @map("correo_contacto")
+  llaveBreb       String?            @map("llave_breb")
+  qrBrebKey       String?            @map("qr_breb_key")
+  logoKey         String?            @map("logo_key")
+  colorPrimario   String?            @map("color_primario")
+  colorSecundario String?            @map("color_secundario")
+  banco           String?
+  direccion       String?
+  /// Celular del taller para el botón de WhatsApp de la vitrina, sin +57.
+  whatsapp        String?
+  vehiculos       VehiculosAtendidos @default(MOTOS)
+  /// Página de Google donde el taller recibe reseñas.
+  resenaUrl       String?            @map("resena_url")
+  /// Con ubicación, el taller aparece en los talleres cercanos del bot. Van las dos o ninguna.
+  latitud         Float?
+  longitud        Float?
+  /// Siete entradas (domingo=0): { dia, abre: "HH:MM", cierra: "HH:MM" } o { dia, cerrado: true }.
+  horario         Json?
+  actualizadaEn   DateTime           @default(now()) @updatedAt @map("actualizada_en")
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@map("configuracion_taller")
+}
+
+model Notificacion {
+  id        String    @id @default(uuid()) @db.Uuid
+  tallerId  String    @map("taller_id") @db.Uuid
+  /// Evento del outbox que la originó: evita repetir el aviso en un reintento.
+  eventoId  String?   @map("evento_id") @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  canal     Canal
+  tipo      String
+  payload   Json
+  enviadaEn DateTime? @map("enviada_en")
+  error     String?
+  creadaEn  DateTime  @default(now()) @map("creada_en")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([eventoId, canal, usuarioId])
+  @@index([tallerId])
+  @@index([usuarioId, creadaEn])
+  @@map("notificacion")
+}
+
+model SuscripcionPush {
+  id        String @id @default(uuid()) @db.Uuid
+  usuarioId String @map("usuario_id") @db.Uuid
+  endpoint  String @unique
+  p256dh    String
+  auth      String
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@map("suscripcion_push")
+}
+
+model Outbox {
+  id               String    @id @db.Uuid
+  tallerId         String    @map("taller_id") @db.Uuid
+  tipo             String
+  agregadoId       String    @map("agregado_id")
+  payload          Json
+  ocurridoEn       DateTime  @map("ocurrido_en")
+  procesadoEn      DateTime? @map("procesado_en")
+  intentos         Int       @default(0)
+  ultimoError      String?   @map("ultimo_error")
+  fallidoEn        DateTime? @map("fallido_en")
+  /// Tras un fallo no se reintenta antes de esta hora (espera que crece con cada intento).
+  proximoIntentoEn DateTime? @map("proximo_intento_en")
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([procesadoEn, fallidoEn, ocurridoEn])
+  @@map("outbox")
+}
+
+model EventoProcesado {
+  eventoId    String   @map("evento_id") @db.Uuid
+  suscriptor  String
+  procesadoEn DateTime @default(now()) @map("procesado_en")
+
+  @@id([eventoId, suscriptor])
+  @@map("evento_procesado")
+}
+
+model Auditoria {
+  id        String   @id @default(uuid()) @db.Uuid
+  tallerId  String?  @map("taller_id") @db.Uuid
+  usuarioId String?  @map("usuario_id") @db.Uuid
+  accion    String
+  entidad   String
+  entidadId String?  @map("entidad_id")
+  datos     Json?
+  ip        String?
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id])
+
+  taller Taller? @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([entidad, entidadId])
+  @@map("auditoria")
+}
+
+model CodigoOtp {
+  enlaceHash String?   @unique @map("enlace_hash")
+  id         String    @id @default(uuid()) @db.Uuid
+  usuarioId  String    @map("usuario_id") @db.Uuid
+  hash       String
+  expiraEn   DateTime  @map("expira_en")
+  intentos   Int       @default(0)
+  usadoEn    DateTime? @map("usado_en")
+  creadoEn   DateTime  @default(now()) @map("creado_en")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  @@index([usuarioId, creadoEn])
+  @@map("codigo_otp")
+}
+
+/// Alta de taller a la espera del código del correo: el taller solo se crea al confirmarlo.
+model RegistroPendiente {
+  id           String             @id @default(uuid()) @db.Uuid
+  /// Varios por correo: cada inicio de registro es una fila con su propio token.
+  email        String
+  /// SHA-256 del token opaco que recibe quien inicia el registro; sin él no se confirma.
+  hashToken    String             @unique @map("hash_token")
+  slug         String
+  nombreTaller String             @map("nombre_taller")
+  nit          String?
+  vehiculos    VehiculosAtendidos @default(MOTOS)
+  nombreAdmin  String             @map("nombre_admin")
+  hashPassword String             @map("hash_password")
+  hashCodigo   String             @map("hash_codigo")
+  intentos     Int                @default(0)
+  expiraEn     DateTime           @map("expira_en")
+  creadoEn     DateTime           @default(now()) @map("creado_en")
+  /// IP desde la que se inició, para limitar cuántos registros abre una sola fuente.
+  ip           String?
+
+  @@index([ip, creadoEn])
+  @@index([email, creadoEn])
+  @@index([creadoEn])
+  @@map("registro_pendiente")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  usuarioId  String    @map("usuario_id") @db.Uuid
+  /// La sesión vale solo en el subdominio de este taller.
+  tallerId   String    @map("taller_id") @db.Uuid
+  familia    String    @db.Uuid
+  hash       String    @unique
+  expiraEn   DateTime  @map("expira_en")
+  usadoEn    DateTime? @map("usado_en")
+  revocadoEn DateTime? @map("revocado_en")
+  creadoEn   DateTime  @default(now()) @map("creado_en")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+  taller  Taller  @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+
+  @@index([familia])
+  @@map("refresh_token")
+}
+
+/// Cada cambio de estado de una orden: es la línea de tiempo que ve el cliente.
+model HistorialEstadoOrden {
+  id        String       @id @default(uuid()) @db.Uuid
+  tallerId  String       @map("taller_id") @db.Uuid
+  ordenId   String       @map("orden_id") @db.Uuid
+  de        EstadoOrden?
+  a         EstadoOrden
+  usuarioId String?      @map("usuario_id") @db.Uuid
+  en        DateTime     @default(now())
+
+  orden Orden @relation(fields: [ordenId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([ordenId, en])
+  @@map("historial_estado_orden")
+}
+
+/// Falla que el taller ya diagnosticó en un modelo. Se avisa al recibir otra moto igual.
+model FallaConocida {
+  id          String   @id @default(uuid()) @db.Uuid
+  tallerId    String   @map("taller_id") @db.Uuid
+  /// Marca y modelo en minúscula y sin espacios sobrantes, para comparar.
+  marca       String
+  modelo      String
+  descripcion String
+  solucion    String?
+  /// Cuántas veces se registró la misma falla en el modelo.
+  veces       Int      @default(1)
+  /// Última orden donde se vio.
+  ordenId     String   @map("orden_id") @db.Uuid
+  creadaEn    DateTime @default(now()) @map("creada_en")
+  vistaEn     DateTime @default(now()) @map("vista_en")
+
+  orden Orden @relation(fields: [ordenId], references: [id])
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, marca, modelo, descripcion])
+  @@index([marca, modelo])
+  @@map("falla_conocida")
+}
+
+/// Aviso de mantenimiento o de vencimiento ya enviado, para no repetirlo.
+model AvisoMantenimiento {
+  id        String   @id @default(uuid()) @db.Uuid
+  tallerId  String   @map("taller_id") @db.Uuid
+  motoId    String   @map("moto_id") @db.Uuid
+  /// REPUESTO:<instalado>, SOAT:<vence>:<umbral> o TECNOMECANICA:<vence>:<umbral>.
+  clave     String
+  enviadoEn DateTime @default(now()) @map("enviado_en")
+
+  moto Moto @relation(fields: [motoId], references: [id], onDelete: Cascade)
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@index([tallerId])
+  @@index([motoId, clave])
+  @@map("aviso_mantenimiento")
+}
+
+/// Marca de los avisos de fin de prueba: un taller recibe cada tipo una sola vez.
+model AvisoSuscripcion {
+  tallerId  String   @map("taller_id") @db.Uuid
+  tipo      String
+  enviadoEn DateTime @default(now()) @map("enviado_en")
+
+  taller Taller @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+
+  @@id([tallerId, tipo])
+  @@map("aviso_suscripcion")
+}
+
+/// Tareas que corren una vez al día: la fila del día evita correrlas dos veces.
+model TareaDiaria {
+  nombre    String
+  dia       String
+  corridaEn DateTime @default(now()) @map("corrida_en")
+
+  @@id([nombre, dia])
+  @@map("tarea_diaria")
+}
+
+/// Modelos conocidos para sugerir al registrar un vehículo. Se suman los ya registrados.
+model ModeloMoto {
+  id         String       @id @default(uuid()) @db.Uuid
+  tipo       TipoVehiculo @default(MOTO)
+  marca      String
+  modelo     String
+  motor      TipoMotor?
+  cilindraje Int?
+
+  @@unique([tipo, marca, modelo])
+  @@map("modelo_moto")
+}
+
+/// Nombres escritos por los talleres que plataforma ya aprobó, corrigió o descartó.
+/// Se guardan en minúsculas y sin espacios de más.
+model ModeloRevisado {
+  tipo   TipoVehiculo
+  marca  String
+  modelo String
+
+  @@id([tipo, marca, modelo])
+  @@map("modelo_revisado")
+}
+
+/// Kit de arrastre de un modelo corregido por el taller. Manda sobre el de los manuales.
+model KitArrastreTaller {
+  /// Id de la ficha técnica: "mxt-qtr-125".
+  fichaId          String   @map("ficha_id")
+  tallerId         String   @map("taller_id") @db.Uuid
+  paso             String?  @db.VarChar(8)
+  eslabones        Int?
+  pinon            Int?
+  corona           Int?
+  actualizadoEn    DateTime @updatedAt @map("actualizado_en")
+  actualizadoPorId String   @map("actualizado_por_id") @db.Uuid
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@id([tallerId, fichaId])
+  @@map("kit_arrastre_taller")
+}
+
+/// Catálogo de partes de un modelo, leído de un PDF del fabricante.
+model CatalogoPartes {
+  id          String   @id @default(uuid()) @db.Uuid
+  marca       String
+  modelo      String
+  /// Nombre del PDF: al reimportar, reemplaza las piezas de ese catálogo.
+  archivo     String   @unique
+  importadoEn DateTime @default(now()) @map("importado_en")
+
+  piezas PiezaCatalogo[]
+
+  @@index([marca])
+  @@map("catalogo_partes")
+}
+
+model PiezaCatalogo {
+  id           String @id @default(uuid()) @db.Uuid
+  /// Posición en el PDF: las láminas y sus filas salen en ese orden.
+  orden        Int
+  catalogoId   String @map("catalogo_id") @db.Uuid
+  /// Lámina del catálogo: motor, transmisión, frenos...
+  sistema      String
+  ref          String
+  codigo       String
+  /// Código sin guiones ni espacios, para cruzarlo con el SKU del inventario.
+  codigoNormal String @map("codigo_normal")
+  descripcion  String
+  cantidad     Int
+
+  catalogo CatalogoPartes @relation(fields: [catalogoId], references: [id], onDelete: Cascade)
+
+  @@index([catalogoId, sistema])
+  @@index([codigoNormal])
+  @@map("pieza_catalogo")
+}
+
+/// Día que el taller no atiende, aparte de domingos y festivos fijos (esos se calculan).
+model DiaCerrado {
+  fecha    DateTime @db.Date
+  tallerId String   @map("taller_id") @db.Uuid
+  motivo   String   @db.VarChar(100)
+  creadoEn DateTime @default(now()) @map("creado_en")
+
+  taller Taller @relation(fields: [tallerId], references: [id])
+
+  @@id([tallerId, fecha])
+  @@map("dia_cerrado")
+}
+
+/// Buzón dentro de la app, independiente de la entrega por correo, push o WhatsApp.
+model AvisoCliente {
+  id        String   @id @default(uuid()) @db.Uuid
+  tallerId  String   @map("taller_id") @db.Uuid
+  usuarioId String   @map("usuario_id") @db.Uuid
+  eventoId  String   @map("evento_id") @db.Uuid
+  tipo      String
+  titulo    String
+  ruta      String
+  creadaEn  DateTime @default(now()) @map("creada_en")
+  taller    Taller   @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([tallerId, eventoId, usuarioId])
+  @@index([tallerId, usuarioId, creadaEn])
+  @@map("aviso_cliente")
+}
+
+/// Reserva sin cuenta a la espera de que el dueño del correo abra su enlace. Hasta entonces no
+/// existe usuario, cliente, moto ni reserva. Solo se guarda el SHA-256 del token.
+model SolicitudInvitado {
+  id        String    @id @default(uuid()) @db.Uuid
+  tallerId  String    @map("taller_id") @db.Uuid
+  email     String
+  hashToken String    @unique @map("hash_token")
+  /// Datos de la reserva; el celular va cifrado.
+  datos     Json
+  creadaEn  DateTime  @default(now()) @map("creada_en")
+  expiraEn  DateTime  @map("expira_en")
+  usadaEn   DateTime? @map("usada_en")
+  taller    Taller    @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+
+  @@index([tallerId, email, creadaEn])
+  @@map("solicitud_invitado")
+}
+
+/// Una marca por cobro, tipo de aviso y destinatario.
+model AvisoCobro {
+  cobroId   String   @map("cobro_id") @db.Uuid
+  tipo      String
+  canal     String
+  enviadoEn DateTime @default(now()) @map("enviado_en")
+  cobro     Cobro    @relation(fields: [cobroId], references: [id], onDelete: Cascade)
+
+  @@id([cobroId, tipo, canal])
+  @@map("aviso_cobro")
+}
+
+model PlantillaCorreo {
+  tallerId String @map("taller_id") @db.Uuid
+  clave    String
+  asunto   String
+  cuerpo   String
+
+  taller Taller @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+
+  @@id([tallerId, clave])
+  @@map("plantilla_correo")
+}
+
+enum EstadoCompra {
+  PENDIENTE
+  PAGADA
+}
+
+model Compra {
+  id              String       @id @default(uuid()) @db.Uuid
+  tallerId        String       @map("taller_id") @db.Uuid
+  proveedorId     String       @map("proveedor_id") @db.Uuid
+  numero          String
+  fecha           DateTime     @db.Date
+  venceEl         DateTime?    @map("vence_el") @db.Date
+  estado          EstadoCompra
+  archivoKey      String?      @map("archivo_key")
+  registradaPorId String       @map("registrada_por_id") @db.Uuid
+  pagadaPorId     String?      @map("pagada_por_id") @db.Uuid
+  pagadaEn        DateTime?    @map("pagada_en")
+  creadaEn        DateTime     @default(now()) @map("creada_en")
+
+  taller        Taller        @relation(fields: [tallerId], references: [id])
+  proveedor     Proveedor     @relation(fields: [proveedorId], references: [id])
+  registradaPor Usuario       @relation("CompraRegistradaPor", fields: [registradaPorId], references: [id])
+  pagadaPor     Usuario?      @relation("CompraPagadaPor", fields: [pagadaPorId], references: [id])
+  lineas        LineaCompra[]
+
+  @@unique([tallerId, proveedorId, numero])
+  @@index([tallerId, fecha, id])
+  @@map("compra")
+}
+
+model LineaCompra {
+  id            String  @id @default(uuid()) @db.Uuid
+  tallerId      String  @map("taller_id") @db.Uuid
+  compraId      String  @map("compra_id") @db.Uuid
+  repuestoId    String  @map("repuesto_id") @db.Uuid
+  posicion      Int
+  cantidad      Decimal @db.Decimal(10, 2)
+  costoUnitario Decimal @map("costo_unitario") @db.Decimal(12, 2)
+
+  taller     Taller                @relation(fields: [tallerId], references: [id])
+  compra     Compra                @relation(fields: [compraId], references: [id])
+  repuesto   Repuesto              @relation(fields: [repuestoId], references: [id])
+  movimiento MovimientoInventario?
+
+  @@unique([compraId, posicion])
+  @@index([tallerId])
+  @@map("linea_compra")
+}
+
+model CajaDiaria {
+  id           String   @id @default(uuid()) @db.Uuid
+  tallerId     String   @map("taller_id") @db.Uuid
+  fecha        DateTime @db.Date
+  baseEfectivo Decimal  @map("base_efectivo") @db.Decimal(12, 2)
+  abiertaPorId String   @map("abierta_por_id") @db.Uuid
+  abiertaEn    DateTime @default(now()) @map("abierta_en")
+  cierre       Json?
+
+  taller     Taller       @relation(fields: [tallerId], references: [id])
+  abiertaPor Usuario      @relation(fields: [abiertaPorId], references: [id])
+  egresos    EgresoCaja[]
+
+  @@unique([tallerId, fecha])
+  @@unique([tallerId, id])
+  @@map("caja_diaria")
+}
+
+model EgresoCaja {
+  id              String   @id @default(uuid()) @db.Uuid
+  tallerId        String   @map("taller_id") @db.Uuid
+  cajaId          String   @map("caja_id") @db.Uuid
+  valor           Decimal  @db.Decimal(12, 2)
+  motivo          String
+  registradoPorId String   @map("registrado_por_id") @db.Uuid
+  registradoEn    DateTime @default(now()) @map("registrado_en")
+
+  taller        Taller     @relation(fields: [tallerId], references: [id])
+  caja          CajaDiaria @relation(fields: [tallerId, cajaId], references: [tallerId, id])
+  registradoPor Usuario    @relation(fields: [registradoPorId], references: [id])
+
+  @@index([tallerId, cajaId])
+  @@map("egreso_caja")
+}
+
+enum EstadoCotizacion {
+  ENVIADA
+  ACEPTADA
+  RECHAZADA
+  CONVERTIDA
+}
+
+model Cotizacion {
+  id            String           @id @default(uuid()) @db.Uuid
+  tallerId      String           @map("taller_id") @db.Uuid
+  motoId        String           @map("moto_id") @db.Uuid
+  clienteId     String           @map("cliente_id") @db.Uuid
+  ordenId       String?          @unique @map("orden_id") @db.Uuid
+  estado        EstadoCotizacion @default(ENVIADA)
+  enlaceHash    String           @unique @map("enlace_hash")
+  enlaceCifrado String           @map("enlace_cifrado")
+  notas         String?
+  lineas        Json
+  total         Decimal          @db.Decimal(12, 2)
+  creadaEn      DateTime         @default(now()) @map("creada_en")
+  venceEn       DateTime         @map("vence_en")
+
+  taller  Taller  @relation(fields: [tallerId], references: [id])
+  moto    Moto    @relation(fields: [motoId], references: [id])
+  cliente Cliente @relation(fields: [clienteId], references: [id])
+  orden   Orden?  @relation(fields: [ordenId], references: [id], onDelete: Restrict)
+
+  @@index([tallerId, creadaEn])
+  @@index([motoId])
+  @@map("cotizacion")
+}
+
+enum TipoComision {
+  PORCENTAJE
+  FIJA
+}
+
+model TarifaComision {
+  tallerId   String       @map("taller_id") @db.Uuid
+  mecanicoId String       @map("mecanico_id") @db.Uuid
+  tipo       TipoComision
+  valor      Decimal      @db.Decimal(12, 2)
+
+  taller   Taller  @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+  mecanico Usuario @relation(fields: [mecanicoId], references: [id], onDelete: Cascade)
+
+  @@id([tallerId, mecanicoId])
+  @@map("tarifa_comision")
+}
+
+model LiquidacionComision {
+  tallerId     String   @map("taller_id") @db.Uuid
+  mes          DateTime @db.Date
+  liquidadaEn  DateTime @default(now()) @map("liquidada_en")
+  liquidadaPor String   @map("liquidada_por") @db.Uuid
+  movimientos  Json
+
+  taller     Taller  @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+  liquidador Usuario @relation(fields: [liquidadaPor], references: [id], onDelete: Restrict)
+
+  @@id([tallerId, mes])
+  @@map("liquidacion_comision")
+}
+
+/// Solicitudes de "Ya soy cliente" en el bot. Guarda huellas, nunca el correo ni el chat.
+model TelegramIntento {
+  id           String   @id @default(uuid()) @db.Uuid
+  chatHuella   String   @map("chat_huella")
+  correoHuella String   @map("correo_huella")
+  creadoEn     DateTime @map("creado_en")
+
+  @@index([chatHuella, creadoEn])
+  @@index([correoHuella, creadoEn])
+  @@map("telegram_intento")
+}
+
+model TelegramLimite {
+  id           Int      @id
+  proximoEnvio DateTime @map("proximo_envio")
+
+  @@map("telegram_limite")
+}

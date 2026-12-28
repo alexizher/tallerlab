@@ -1,0 +1,122 @@
+[
+  {
+    "id": "D01",
+    "area": "Reservas",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/agenda/domain/reserva.ts",
+    "buscar": "minutosRestantes >= LIMITE_CAMBIOS_CLIENTE_MIN",
+    "reemplazar": "minutosRestantes > LIMITE_CAMBIOS_CLIENTE_MIN",
+    "regla": "RN-03",
+    "sintoma": "El cliente no puede cancelar cuando faltan exactamente 2 horas."
+  },
+  {
+    "id": "D02",
+    "area": "Reservas",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/agenda/domain/cupos.ts",
+    "buscar": "a.inicio < b.fin && b.inicio < a.fin",
+    "reemplazar": "a.inicio <= b.fin && b.inicio <= a.fin",
+    "regla": "RN-02",
+    "sintoma": "Una cita de 10:00 a 11:00 bloquea la bahía también para la cita de las 11:00."
+  },
+  {
+    "id": "D03",
+    "area": "Acceso",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/identidad/domain/codigo-otp.ts",
+    "buscar": "this.datos.intentos >= MAX_INTENTOS_OTP",
+    "reemplazar": "this.datos.intentos > MAX_INTENTOS_OTP",
+    "regla": "RN-05",
+    "sintoma": "El código de acceso admite un intento de más."
+  },
+  {
+    "id": "D04",
+    "area": "Acceso",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/identidad/domain/codigo-otp.ts",
+    "buscar": "ahora >= this.datos.expiraEn",
+    "reemplazar": "ahora > this.datos.expiraEn",
+    "regla": "RN-04",
+    "sintoma": "El código sirve en el instante exacto en que vence."
+  },
+  {
+    "id": "D05",
+    "area": "Pagos de la orden",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/ordenes/domain/saldo.ts",
+    "buscar": "- sumar(['DEVOLUCION'])",
+    "reemplazar": "+ sumar(['DEVOLUCION'])",
+    "regla": "RN-10",
+    "sintoma": "Devolver un anticipo aumenta lo pagado en lugar de disminuirlo."
+  },
+  {
+    "id": "D06",
+    "area": "Repuestos",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/ordenes/domain/propuesta.ts",
+    "buscar": "(stock.get(repuestoId) ?? 0) >= cantidad",
+    "reemplazar": "(stock.get(repuestoId) ?? 0) > cantidad",
+    "regla": "RN-09",
+    "sintoma": "Con existencias exactas, la orden queda esperando el repuesto."
+  },
+  {
+    "id": "D07",
+    "area": "Órdenes",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/ordenes/domain/estados-orden.ts",
+    "buscar": "hayStock ? new EnReparacion() : new EsperandoRepuesto()",
+    "reemplazar": "hayStock ? new EsperandoRepuesto() : new EnReparacion()",
+    "regla": "RN-09",
+    "sintoma": "Al aprobar un repuesto disponible, la orden pasa a esperar el repuesto."
+  },
+  {
+    "id": "D08",
+    "area": "Caja",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/ingresos/domain/conciliacion.ts",
+    "buscar": "esperado.EFECTIVO -= centavos(valor)",
+    "reemplazar": "esperado.EFECTIVO += centavos(valor)",
+    "regla": "RN-12",
+    "sintoma": "Registrar un egreso sube el efectivo esperado."
+  },
+  {
+    "id": "D09",
+    "area": "Mantenimiento",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/mantenimiento/domain/predictivo.ts",
+    "buscar": "if (dias < 0) return null;",
+    "reemplazar": "if (dias <= 0) return null;",
+    "regla": "RN-15",
+    "sintoma": "No hay aviso el mismo día en que vence el SOAT."
+  },
+  {
+    "id": "D10",
+    "area": "Planes",
+    "paquete": "api",
+    "archivo": "apps/api/src/shared/domain/plan.ts",
+    "buscar": "limite === null || actuales < limite",
+    "reemplazar": "limite === null || actuales <= limite",
+    "regla": "RN-16",
+    "sintoma": "El taller puede crear una bahía o activar un usuario por encima de su plan."
+  },
+  {
+    "id": "D11",
+    "area": "Portada",
+    "paquete": "web",
+    "archivo": "apps/web/src/lib/contenido-landing.ts",
+    "buscar": "dias === 1 ? 'día' : 'días'",
+    "reemplazar": "dias === 1 ? 'días' : 'día'",
+    "regla": "RN-19",
+    "sintoma": "El botón principal dice \"Probar 14 día gratis\"."
+  },
+  {
+    "id": "D12",
+    "area": "Suscripción",
+    "paquete": "api",
+    "archivo": "apps/api/src/modules/cobros/domain/reglas-cobro.ts",
+    "buscar": "[1, 3] as const",
+    "reemplazar": "[1, 2] as const",
+    "regla": "RN-18",
+    "sintoma": "El tercer cobro se intenta 2 días después del segundo fallo, no 3."
+  }
+]

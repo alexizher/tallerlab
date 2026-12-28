@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 472" role="img" aria-labelledby="titulo">
+<title id="titulo">Dependencias del módulo ordenes hacia sus reglas y puertos de dominio.</title>
+<style>
+  .fondo { fill: #ffffff; }
+  .caja { fill: #f6f7f9; stroke: #697383; stroke-width: 1.2; }
+  text { fill: #202936; font: 13px sans-serif; text-anchor: middle; }
+  .flecha { fill: none; stroke: #697383; stroke-width: 1.4; }
+  .punta { fill: #697383; }
+  .acento { stroke: #2166c1; }
+  text.acento { fill: #2166c1; stroke: none; }
+  @media (prefers-color-scheme: dark) {
+    .fondo { fill: #151b23; }
+    .caja { fill: #202a36; stroke: #a5b0bf; }
+    text { fill: #edf1f7; }
+    .flecha { stroke: #a5b0bf; }
+    .punta { fill: #a5b0bf; }
+    .acento { stroke: #83b8ff; }
+    text.acento { fill: #83b8ff; stroke: none; }
+  }
+</style>
+<rect class="fondo" width="720" height="472"/>
+<rect class="caja" x="32" y="24" width="280" height="64" rx="6"/>
+<text x="172.0" y="51.0">http</text>
+<text x="172.0" y="69.0">OrdenesController</text>
+<rect class="caja" x="32" y="144" width="280" height="64" rx="6"/>
+<text x="172.0" y="171.0">application</text>
+<text x="172.0" y="189.0">ConsultarOrden</text>
+<rect class="caja acento" x="32" y="264" width="280" height="64" rx="6"/>
+<text x="172.0" y="291.0">domain</text>
+<text x="172.0" y="309.0">Orden · OrdenRepositorio</text>
+<rect class="caja" x="408" y="384" width="280" height="64" rx="6"/>
+<text x="548.0" y="411.0">infrastructure</text>
+<text x="548.0" y="429.0">PrismaOrdenRepositorio</text>
+<line class="flecha" x1="172" y1="88" x2="172" y2="144"/>
+<polygon class="punta" points="172,144 168,137 176,137"/>
+<text x="220" y="120">invoca</text>
+<line class="flecha" x1="172" y1="208" x2="172" y2="264"/>
+<polygon class="punta" points="172,264 168,257 176,257"/>
+<text x="232" y="240">usa puerto</text>
+<path class="flecha" d="M 548 384 V 296 H 348"/>
+<line class="flecha" x1="348" y1="296" x2="312" y2="296"/>
+<polygon class="punta" points="312,296 319,292 319,300"/>
+<text x="610" y="344">implementa</text>
+</svg>
