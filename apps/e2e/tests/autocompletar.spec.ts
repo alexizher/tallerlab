@@ -121,13 +121,13 @@ test('el paquete de una revisión se llena con el manual del modelo', async ({ p
   );
 });
 
-test('el repuesto nuevo sale de lo que usan las motos del taller', async ({ page }) => {
+test('el repuesto nuevo sale de lo que usan los vehículos del taller', async ({ page }) => {
   await clienteConMoto(placaUnica(), KTZ);
   await page.goto('/taller/inventario');
   const nuevo = page.locator('form').filter({ hasText: 'Nuevo repuesto' });
   await nuevo.getByLabel('Nombre').fill('bujía');
   const opcion = nuevo
-    .getByRole('region', { name: 'Lo que usan las motos que atiendes' })
+    .getByRole('region', { name: 'Lo que usan los vehículos que atiendes' })
     .getByRole('button')
     .first();
   const nombre = (await opcion.textContent()) ?? '';

@@ -373,7 +373,7 @@ describe('Avisos de pago persistidos', () => {
     }
     expect(correos.map((c) => c.para).sort()).toEqual([
       'admin@aviso-pago.example',
-      'pagos@example.example',
+      'pagos@example.com',
     ]);
   });
   it('registra la omisión del correo interno y mantiene el correo del taller', async () => {

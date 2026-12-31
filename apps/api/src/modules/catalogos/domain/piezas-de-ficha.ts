@@ -59,7 +59,7 @@ export function intervaloKm(cambios: readonly number[]): number | null {
 /** El plan abrevia algunas piezas: así las pide el taller. */
 const nombreDePlan = (pieza: string): string => {
   if (/^aceite motor$/i.test(pieza)) return 'Aceite de motor';
-  if (/correa/i.test(pieza)) return 'Correa de transmisión CVT';
+  if (/correa(?! de (accesorios|repartici[oó]n))/i.test(pieza)) return 'Correa de transmisión CVT';
   return limpio(pieza);
 };
 
@@ -82,9 +82,13 @@ function bujia(datos: readonly Dato[]): string | null {
   return juego ? `Juego de ${limpio(juego)}` : null;
 }
 
-function aceites(datos: readonly Dato[]): string[] {
+/** El manual de un carro admite varias viscosidades: salen todas y el taller escoge. */
+function aceites({ tipo: vehiculo, datos }: FichaTecnica): string[] {
   const viscosidades = buscarTodos(datos, 'Aceite de motor', /^(tipo|viscosidad)/i).flatMap(
-    (tipo) => /\d{1,2}W-?\d{2}/.exec(tipo)?.[0].replace('-', '') ?? [],
+    (tipo) =>
+      (tipo.match(/\d{1,2}W-?\d{2}/g) ?? [])
+        .slice(0, vehiculo === 'CARRO' ? undefined : 1)
+        .map((v) => v.replace('-', '')),
   );
   return [...new Set(viscosidades)].map((v) => `Aceite de motor SAE ${v}`);
 }
@@ -106,21 +110,33 @@ function piezasDelKit(kit: KitArrastre | undefined): string[] {
   ].filter((p): p is string => Boolean(p));
 }
 
+/** "10.000 km o 12 meses": el intervalo escrito en la ficha. */
+function vidaDeDato(datos: readonly Dato[], grupo: string, nombre: RegExp): number | null {
+  const km = /^([\d.]+) km\b/.exec(buscar(datos, grupo, nombre) ?? '')?.[1];
+  return km ? Number(km.replaceAll('.', '')) : null;
+}
+
 /** Pieza con el dato exacto del manual y la tarea del plan que dice cada cuánto se cambia. */
-function conDatoExacto(ficha: FichaTecnica): { nombre: string; plan?: RegExp; nota?: string }[] {
+function conDatoExacto(
+  ficha: FichaTecnica,
+): { nombre: string; plan?: RegExp; nota?: string; vidaKm?: number | null }[] {
   const { datos } = ficha;
   const cantidad = buscar(datos, 'Aceite de motor', /cambi(o|ar)|al drenar|drenado/i);
   const frenos = buscar(datos, 'Frenos', /^l[ií]quido de frenos/i);
   const dot = frenos && /DOT \d(?:\.\d)?(?: o DOT \d(?:\.\d)?)?/.exec(frenos)?.[0];
   const baterias = buscarTodos(datos, 'Eléctrico', /^bater[ií]a( \(|$)/i);
   const lista = [
-    ...aceites(datos).map((nombre) => ({
+    ...aceites(ficha).map((nombre) => ({
       nombre,
-      plan: /^aceite (de )?motor$/i,
+      plan: /^aceite (de )?motor( y filtro)?$/i,
+      vidaKm: vidaDeDato(datos, 'Aceite de motor', /^cada cu[aá]nto$/i),
       ...(cantidad && /\d\s*(ml|l|cc)\b/i.test(cantidad) ? { nota: `Lleva ${cantidad}` } : {}),
     })),
     { nombre: bujia(datos), plan: /^buj[ií]a/i },
-    { nombre: dot ? `Líquido de frenos ${dot}` : null, plan: /^l[ií]quido de frenos$/i },
+    {
+      nombre: dot ? `Líquido de frenos ${dot}` : null,
+      plan: /^l[ií]quido de frenos( y embrague)?$/i,
+    },
     ...piezasDelKit(ficha.kitArrastre).map((nombre) => ({ nombre })),
     ...llantas(datos, 'delantera').map((nombre) => ({ nombre })),
     ...llantas(datos, 'trasera').map((nombre) => ({ nombre })),
@@ -200,11 +216,12 @@ export function piezasDeModelos(fichas: readonly FichaTecnica[]): PiezaDeModelos
 export function piezasDeFicha(ficha: FichaTecnica): PiezasDeFicha {
   const plan = cambiosDelPlan(ficha);
   const exactas = conDatoExacto(ficha);
-  const repuestos: Pieza[] = exactas.map(({ nombre, plan: tarea, nota }) => ({
+  const repuestos: Pieza[] = exactas.map(({ nombre, plan: tarea, nota, vidaKm }) => ({
     nombre: nombre.slice(0, MAX_NOMBRE),
     marca: marcaDe(nombre),
     nota: nota ?? null,
-    vidaKm: tarea ? ([...plan].find(([n]) => tarea.test(n))?.[1] ?? null) : null,
+    // Si el manual dice "cada 5.000 km", eso manda: la tabla solo trae las columnas de 10.000.
+    vidaKm: vidaKm ?? (tarea && [...plan].find(([n]) => tarea.test(n))?.[1]) ?? null,
   }));
   // Lo que el plan cambia y no tiene dato exacto: filtros, aceite de suspensión...
   const resto = [...plan]

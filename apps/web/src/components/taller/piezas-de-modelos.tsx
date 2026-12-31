@@ -38,7 +38,7 @@ export function PiezasDeModelos({
   if (parecidas.length === 0 || piezas.some((p) => p.nombre === texto)) return null;
   return (
     <Atajos
-      titulo="Lo que usan las motos que atiendes"
+      titulo="Lo que usan los vehículos que atiendes"
       opciones={parecidas.map((p) => ({ nombre: p.nombre, alTocar: () => alElegir(p) }))}
     />
   );

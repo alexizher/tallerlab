@@ -225,4 +225,26 @@ describe('Carros y motos según el taller (integración)', () => {
     expect(await pedir('/catalogos/fichas/moto', moto.body.id)).not.toHaveLength(0);
     expect(await pedir('/catalogos', moto.body.id)).toHaveLength(1);
   });
+
+  it('un carro recibe su ficha con las piezas para cotizar y no admite kit de arrastre', async () => {
+    await configurar('CARROS').expect(200);
+    const datos = { ...LAGOS, marca: 'Kora', modelo: 'Pica Vibrant', anio: 2022 };
+    const carro = await registrar('ABC123', { ...datos, cilindraje: 1248 }).expect(201);
+
+    const { body } = await en(taller)
+      .get(`/catalogos/fichas/moto?motoId=${carro.body.id}`)
+      .set('Authorization', taller.mecanico.token)
+      .expect(200);
+    expect(body).toEqual([expect.objectContaining({ tipo: 'CARRO', modelo: 'Pica 1.2' })]);
+
+    await en(taller)
+      .put('/catalogos/fichas/kora-pica-1-2/kit')
+      .set('Authorization', taller.mecanico.token)
+      .send({ paso: '520', eslabones: 120, pinon: 15, corona: 40 })
+      .expect(404);
+    await en(taller)
+      .get('/catalogos/fichas/kora-pica-1-2')
+      .set('Authorization', taller.mecanico.token)
+      .expect(200);
+  });
 });

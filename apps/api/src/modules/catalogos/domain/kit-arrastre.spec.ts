@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { conKitDelTaller } from './kit-arrastre.js';
 
 const ficha: FichaTecnica = {
+  tipo: 'MOTO',
   marca: 'MXT',
   modelo: 'QTR 125',
   variantes: [],

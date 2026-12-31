@@ -14,7 +14,14 @@ import { MapaTorques } from './mapa-torques';
 import { RevisionPorKm } from './revision-por-km';
 import { torquesEnLaMoto } from './puntos-de-apriete';
 import type { VistaDeFicha } from './ubicacion';
-import { A_LA_MANO, esDeCorrea, origenesDeFicha } from './vista';
+import {
+  A_LA_MANO,
+  esDeCorrea,
+  esDeUnManual,
+  llantasDeCarro,
+  llevaKit,
+  origenesDeFicha,
+} from './vista';
 
 const BOTONES: readonly { vista: VistaDeFicha; nombre: string; Icono: LucideIcon }[] = [
   { vista: 'mano', nombre: 'A la mano', Icono: Droplet },
@@ -69,22 +76,26 @@ export function VistaFicha({
   readonly ficha: FichaTecnica;
   readonly vista: VistaDeFicha;
   readonly alCambiarVista: (vista: VistaDeFicha) => void;
-  /** Kilometraje con que entró la moto, si la ficha se abre desde su orden. */
+  /** Kilometraje con que entró el vehículo, si la ficha se abre desde su orden. */
   readonly km?: number;
   /** Enlace para salir de la ficha; comparte renglón con el nombre. */
   readonly volver: ReactNode;
 }) {
   const grupos = porGrupo(ficha.datos);
-  const principales = grupos.filter(([g]) => A_LA_MANO.includes(g) && g !== 'Llantas');
-  const llantas = ficha.datos.filter((d) => d.grupo === 'Llantas');
-  const resto = grupos.filter(([g]) => !A_LA_MANO.includes(g));
+  const esCarro = ficha.tipo === 'CARRO';
+  const aLaMano = esCarro ? [...A_LA_MANO, 'Frenos'] : A_LA_MANO;
+  const principales = grupos.filter(([g]) => aLaMano.includes(g) && g !== 'Llantas');
+  const llantas = esCarro
+    ? llantasDeCarro(ficha)
+    : ficha.datos.filter((d) => d.grupo === 'Llantas');
+  const resto = grupos.filter(([g]) => !aLaMano.includes(g));
   const origenes = origenesDeFicha(ficha);
-  const unicoManual = origenes.length === 1;
-  const puntos = torquesEnLaMoto(ficha);
-  const deCorrea = esDeCorrea(ficha);
+  const unicoManual = esDeUnManual(ficha);
+  const puntos = esCarro ? [] : torquesEnLaMoto(ficha);
+  const conKit = llevaKit(ficha);
   // La dirección puede traer el kit de otra moto: sin esto, la pantalla quedaría vacía.
-  const vista = deCorrea && pedida === 'kit' ? 'mano' : pedida;
-  const botones = BOTONES.filter((b) => b.vista !== 'kit' || !deCorrea);
+  const vista = !conKit && pedida === 'kit' ? 'mano' : pedida;
+  const botones = BOTONES.filter((b) => b.vista !== 'kit' || conKit);
   // En pantalla ancha "A la mano" está siempre a la izquierda; a la derecha va la parte escogida.
   const alLado = vista === 'mano' ? 'revision' : vista;
   const verParte = (parte: VistaDeFicha) =>
@@ -124,7 +135,14 @@ export function VistaFicha({
               ))}
             </div>
           )}
-          <DibujoLlantas datos={llantas} scooter={deCorrea} unicoManual={unicoManual} />
+          {esCarro && llantas.length > 0 && (
+            <div className="rounded-xl bg-card">
+              <GrupoALaMano grupo="Llantas" datos={llantas} unicoManual={unicoManual} />
+            </div>
+          )}
+          {!esCarro && (
+            <DibujoLlantas datos={llantas} scooter={esDeCorrea(ficha)} unicoManual={unicoManual} />
+          )}
         </section>
 
         <div className={cn('flex min-w-0 flex-col gap-3', vista === 'mano' && 'max-lg:hidden')}>
@@ -151,7 +169,7 @@ export function VistaFicha({
             )}
             <ListaTorques torques={ficha.torques} unicoManual={unicoManual} />
           </section>
-          {!deCorrea && (
+          {conKit && (
             <div className={verParte('kit')}>
               <KitDeArrastre key={idFicha(ficha)} ficha={ficha} />
             </div>

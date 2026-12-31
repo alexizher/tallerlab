@@ -6,11 +6,11 @@ Lo que tiene la versión completa y sirve de referencia para comparar.
 
 | Medida                               | Valor                                                  |
 | ------------------------------------ | ------------------------------------------------------ |
-| Pruebas de la API                    | 651 unitarias, más 70 archivos de integración          |
+| Pruebas de la API                    | 671 unitarias, más 70 archivos de integración          |
 | Pruebas de contratos                 | 132                                                    |
-| Pruebas del front                    | 312                                                    |
+| Pruebas del front                    | 316                                                    |
 | Pruebas de los emuladores            | 14                                                     |
-| Recorridos de Playwright             | 118                                                    |
+| Recorridos de Playwright             | 119                                                    |
 | Cobertura de la API                  | Pendiente de medir con esta versión: `make cobertura`  |
 | Cobertura de `apps/web/src/lib`      | 63,2 % de líneas, 74,4 % de ramas, 57,5 % de funciones |
 | Defectos detectados (`make evaluar`) | 12 de 12                                               |
@@ -69,6 +69,7 @@ Rutas de las unitarias desde `apps/api/src/modules`; las de integración, desde 
 | RN-26 | No tiene                                                                                                | `fotos-instalacion.int-spec.ts`                                                                                                      |
 | RN-27 | `apps/web/src/lib/codigos.spec.ts`                                                                      | `codigos-repuesto.int-spec.ts`                                                                                                       |
 | RN-28 | Contratos `primeros-pasos.spec.ts`, `apps/web/src/lib/primeros-pasos.spec.ts`                           | `primeros-pasos.int-spec.ts`, e2e `primer-ingreso.spec.ts`                                                                           |
+| RN-29 | `catalogos/domain/fichas-de-carro.spec.ts`                                                              | `vehiculos-carros.int-spec.ts`, e2e `carros.spec.ts`                                                                                 |
 
 ## Por entrega
 

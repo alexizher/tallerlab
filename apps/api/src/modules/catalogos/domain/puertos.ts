@@ -1,3 +1,4 @@
+import type { VehiculoDeFicha } from './fichas.js';
 import type { KitDelTaller } from './kit-arrastre.js';
 import type { PiezaLeida } from './lector-catalogo.js';
 
@@ -20,10 +21,10 @@ export interface PiezaConInventario extends PiezaLeida {
 }
 
 export interface CatalogosRepositorio {
-  /** Placa, marca y modelo del vehículo, sin importar mayúsculas en la marca. */
-  moto(motoId: string): Promise<{ placa: string; marca: string; modelo: string } | null>;
-  /** Marca y modelo de cada vehículo que atiende el taller, sin repetir. */
-  modelosDelTaller(): Promise<readonly { placa: string; marca: string; modelo: string }[]>;
+  /** Lo que hace falta para encontrar la ficha del vehículo. */
+  moto(motoId: string): Promise<VehiculoDeFicha | null>;
+  /** Cada vehículo distinto que atiende el taller, con una de sus placas. */
+  modelosDelTaller(): Promise<readonly VehiculoDeFicha[]>;
   nombresDeInventario(): Promise<readonly string[]>;
   deMarca(marca: string): Promise<readonly CatalogoGuardado[]>;
   /** Piezas del catálogo en orden de lámina, con el repuesto del inventario de igual código. */

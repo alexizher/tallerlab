@@ -1,6 +1,6 @@
 'use client';
 
-import { type FichaTecnica, fichaTecnica } from '@tallerlab/contracts';
+import { type FichaTecnica, fichaTecnica, idFicha } from '@tallerlab/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ import { mencionaKit } from './kit';
 import { KitDeArrastre } from './kit-de-arrastre';
 import { revisionQueToca } from './revisiones';
 import { direccionDeFicha, type VistaDeFicha } from './ubicacion';
-import { datosRapidos, esDeCorrea, nombreCorto, trabajosDeRevision } from './vista';
+import { datosRapidos, llevaKit, nombreCorto, trabajosDeRevision } from './vista';
 
 const ATAJOS: readonly { vista: VistaDeFicha; nombre: string }[] = [
   { vista: 'torques', nombre: 'Torques' },
@@ -50,7 +50,36 @@ function LeToca({ ficha, km }: { readonly ficha: FichaTecnica; readonly km: numb
   );
 }
 
-/** En la orden: lo que más se consulta de la moto, a la vista, y un toque para lo demás. */
+/** El vehículo no dice año o cilindraje y hay una ficha por motor. */
+function EscogerMotor({
+  fichas,
+  alElegir,
+}: {
+  readonly fichas: readonly FichaTecnica[];
+  readonly alElegir: (id: string) => void;
+}) {
+  return (
+    <section aria-label="Ficha técnica" className="flex flex-col gap-3 rounded-xl bg-card p-4">
+      <h2 className="font-heading text-2xl leading-tight font-medium">
+        Ficha técnica: ¿cuál es este {fichas[0]?.marca}?
+      </h2>
+      <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
+        {fichas.map((f) => (
+          <button
+            key={idFicha(f)}
+            type="button"
+            onClick={() => alElegir(idFicha(f))}
+            className="min-h-17 rounded-xl bg-accent px-3 font-heading text-2xl leading-tight font-medium text-primary active:bg-border"
+          >
+            {f.modelo}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** En la orden: lo que más se consulta del vehículo, a la vista, y un toque para lo demás. */
 export function FichaDeLaMoto({
   ordenId,
   motoId,
@@ -65,6 +94,7 @@ export function FichaDeLaMoto({
 }) {
   const { api } = useSesion();
   const [fichas, setFichas] = useState<readonly FichaTecnica[] | null>(null);
+  const [elegida, setElegida] = useState('');
 
   useEffect(() => {
     api(`/catalogos/fichas/moto?motoId=${motoId}`, z.array(fichaTecnica)).then(setFichas, () =>
@@ -73,7 +103,7 @@ export function FichaDeLaMoto({
   }, [api, motoId]);
 
   if (!fichas) return null;
-  const [ficha] = fichas;
+  const ficha = fichas.find((f) => idFicha(f) === elegida) ?? fichas[0];
   if (!ficha) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -84,14 +114,15 @@ export function FichaDeLaMoto({
       </p>
     );
   }
+  // En un carro cambia el aceite según el motor: con varios posibles escoge quien lo tiene al frente.
+  const porEscoger = ficha.tipo === 'CARRO' && fichas.length > 1 && !elegida;
+  if (porEscoger) return <EscogerMotor fichas={fichas} alElegir={setElegida} />;
+  const enlace = { orden: ordenId, ...(elegida && { ficha: elegida }) };
   return (
     <>
-      {mencionaKit(textoOrden) && !esDeCorrea(ficha) && <KitDeArrastre ficha={ficha} />}
+      {mencionaKit(textoOrden) && llevaKit(ficha) && <KitDeArrastre ficha={ficha} />}
       <section aria-label="Ficha técnica" className="overflow-hidden rounded-xl bg-card">
-        <Link
-          href={direccionDeFicha({ orden: ordenId })}
-          className="block bg-grafito px-4 py-3 text-white"
-        >
+        <Link href={direccionDeFicha(enlace)} className="block bg-grafito px-4 py-3 text-white">
           <span className="text-sm text-sidebar-foreground">Ficha técnica</span>
           <h2 className="font-heading text-3xl leading-none font-medium">
             {ficha.marca} {ficha.modelo}
@@ -109,11 +140,11 @@ export function FichaDeLaMoto({
           ))}
         </dl>
         <nav aria-label="Partes de la ficha" className="flex gap-px border-t bg-border">
-          {ATAJOS.filter(({ vista }) => vista !== 'kit' || !esDeCorrea(ficha)).map(
+          {ATAJOS.filter(({ vista }) => vista !== 'kit' || llevaKit(ficha)).map(
             ({ vista, nombre }) => (
               <Link
                 key={vista}
-                href={direccionDeFicha({ orden: ordenId, vista })}
+                href={direccionDeFicha({ ...enlace, vista })}
                 className="flex min-h-17 flex-1 items-center justify-center bg-card text-lg font-medium text-primary active:bg-accent"
               >
                 {nombre}

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   datosRapidos,
+  enlaceDeFuente,
   esDeCorrea,
+  esDeUnManual,
+  llantasDeCarro,
   llantasDeFicha,
+  llevaKit,
   nombreCorto,
   numeroYUnidad,
   partirValor,
@@ -146,6 +150,7 @@ describe('trabajos de una revisión', () => {
 
 describe('transmisión', () => {
   const ficha = (valor: string) => ({
+    tipo: 'MOTO' as const,
     marca: 'Nativa',
     modelo: 'X',
     variantes: [],
@@ -207,5 +212,42 @@ describe('lo más consultado, para la orden', () => {
       d('Aceite de motor', 'Capacidad en cambio', '1,0 L'),
     ]);
     expect(rapidos.map((x) => x.valor)).toEqual(['1,0 L', 'CHISPAX C8-DEMO', '29 PSI']);
+  });
+});
+
+describe('ficha de un carro', () => {
+  const manual = { url: 'https://www.mareva.example/mareva-2.pdf', pagina: 430 };
+  const ficha = (tipo: 'MOTO' | 'CARRO') => ({
+    tipo,
+    marca: 'Mareva',
+    modelo: '2 1.5 Skyactiv',
+    variantes: ['Mareva 2'],
+    datos: [d('Llantas', 'Medida', '185/65R15'), d('Bujía', 'Luz', '0,8 mm')],
+    torques: [{ pieza: 'Tuercas de rueda', valor: '108 a 147 N·m', fuente: manual }],
+    mantenimiento: [],
+  });
+  it('no ofrece piñón ni corona', () => {
+    expect(llevaKit(ficha('CARRO'))).toBe(false);
+    expect(llevaKit(ficha('MOTO'))).toBe(true);
+  });
+  it('pone el torque de rueda junto a las llantas', () => {
+    expect(llantasDeCarro(ficha('CARRO')).map((x) => x.nombre)).toEqual([
+      'Medida',
+      'Tuercas de rueda',
+    ]);
+  });
+  it('abre el PDF de la marca en su página y la dice', () => {
+    expect(enlaceDeFuente(manual)).toBe('https://www.mareva.example/mareva-2.pdf#page=430');
+    expect(enlaceDeFuente({ url: manual.url })).toBe(manual.url);
+    expect(textoPagina(manual, false)).toBe('mareva.example, pág. 430');
+  });
+  it('dos documentos del mismo sitio no son un solo manual', () => {
+    const otra = { ...manual, url: 'https://www.mareva.example/garantia.pdf' };
+    const datos = [
+      { ...d('Bujía', 'Luz', '0,8 mm'), fuente: manual },
+      { ...d('Bujía', 'Cambio', '120.000 km'), fuente: otra },
+    ];
+    expect(esDeUnManual({ ...ficha('CARRO'), datos })).toBe(false);
+    expect(esDeUnManual({ ...ficha('CARRO'), datos: [] })).toBe(true);
   });
 });

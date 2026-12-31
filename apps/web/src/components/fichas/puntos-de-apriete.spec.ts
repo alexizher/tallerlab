@@ -7,6 +7,7 @@ const dato = (grupo: string, nombre: string, valor: string) => ({ grupo, nombre,
 
 function ficha(piezas: readonly string[], resto: Partial<FichaTecnica> = {}): FichaTecnica {
   return {
+    tipo: 'MOTO',
     marca: 'Nativa',
     modelo: 'NB190R',
     variantes: [],

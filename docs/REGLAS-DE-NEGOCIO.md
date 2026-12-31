@@ -259,3 +259,10 @@ Los días se cuentan por fecha de Colombia. El día del cobro ya no se avisa.
 - Nadie los marca: cada uno se da por hecho con los datos del taller.
 - El horario cuenta si abre al menos un día y hay una bahía activa.
 - Un paso omitido que después se hace sale como hecho.
+
+### RN-29 Ficha técnica de un carro
+
+- Se busca por marca, nombre del modelo, año, cilindraje y motor. Los años y cilindrajes extremos cuentan.
+- Un dato que el vehículo no tiene registrado no descarta la ficha.
+- Con una sola ficha posible, se llena la cotización. Con varias, el taller escoge.
+- Una ficha de moto no le sale a un carro, ni al revés.

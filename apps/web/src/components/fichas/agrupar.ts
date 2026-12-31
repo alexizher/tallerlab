@@ -10,12 +10,15 @@ export const ORDEN_GRUPOS = [
   'Válvulas',
   'Llantas',
   'Transmisión y cadena',
+  'Caja',
   'Frenos',
+  'Dirección',
   'Carburación e inyección',
   'Motor',
   'Suspensión',
   'Eléctrico',
   'Refrigeración',
+  'Aire acondicionado',
   'Capacidades',
 ];
 
@@ -47,11 +50,17 @@ export function porKilometraje(tareas: readonly Tarea[]): [number, Tarea[]][] {
   return [...grupos].sort(([a], [b]) => a - b);
 }
 
-/** "Manual de taller, pág. 12" o el dominio de la página web. */
+/** El manual o el sitio web, sin la página. */
+export function nombreFuente(fuente: Dato['fuente']): string {
+  return 'url' in fuente
+    ? new URL(fuente.url).hostname.replace(/^www\./, '')
+    : fuente.archivo.replace(/\.pdf$/i, '');
+}
+
+/** "Manual de taller, pág. 12" o el dominio de la página web, con la página si es un PDF. */
 export function textoFuente(fuente: Dato['fuente']): string {
-  if ('url' in fuente) return new URL(fuente.url).hostname.replace(/^www\./, '');
-  const archivo = fuente.archivo.replace(/\.pdf$/i, '');
-  return `${archivo}, pág. ${fuente.pagina}`;
+  const nombre = nombreFuente(fuente);
+  return fuente.pagina ? `${nombre}, pág. ${fuente.pagina}` : nombre;
 }
 
 /** En la tabla del manual, lo que se cambia pesa más que lo que solo se revisa. */

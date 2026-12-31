@@ -12,7 +12,7 @@ inventados. Los servicios externos son un [emulador](EMULADORES.md) local.
 | Paso | Documento                                        | Qué responde                                       |
 | ---- | ------------------------------------------------ | -------------------------------------------------- |
 | 1    | [README](../README.md)                           | Cómo se levanta y con qué usuarios se entra        |
-| 2    | [Reglas de negocio](REGLAS-DE-NEGOCIO.md)        | Lo que el sistema debe hacer: 28 reglas con código |
+| 2    | [Reglas de negocio](REGLAS-DE-NEGOCIO.md)        | Lo que el sistema debe hacer: 29 reglas con código |
 | 3    | [Historias de usuario](historias/README.md)      | Qué hace cada persona, con criterios de aceptación |
 | 4    | [Arquitectura](ARQUITECTURA.md)                  | Módulos, capas, aislamiento entre talleres         |
 | 5    | [Flujos](diagramas/flujos.md)                    | Estados de una orden, reserva, cotización y pago   |

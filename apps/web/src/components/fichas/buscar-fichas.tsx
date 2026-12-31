@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  atiende,
   type FichaResumen,
   fichaResumen,
   type OrdenEnTablero,
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ESTADO } from '@/lib/estados-orden';
 import { useSesion } from '@/lib/sesion';
+import { useTaller } from '@/lib/taller';
 import { porMarca } from './agrupar';
 import { FichaAbierta } from './ficha-abierta';
 import { direccionDeFicha, leerUbicacion, type UbicacionFicha } from './ubicacion';
@@ -32,9 +34,20 @@ export function coincide(ficha: FichaResumen, busqueda: string): boolean {
   return plano([ficha.marca, ficha.modelo, ...ficha.variantes].join(' ')).includes(q);
 }
 
+const EJEMPLO = {
+  MOTOS: '190, NS 200, GN',
+  CARROS: 'Pica, Onice, Chispa',
+  AMBOS: 'NS 200, Pica',
+};
+
+const TIPOS = [
+  { tipo: 'CARRO', titulo: 'Carros' },
+  { tipo: 'MOTO', titulo: 'Motos' },
+] as const;
+
 const TITULO = 'font-heading text-2xl font-semibold';
 
-/** Las motos que están en el taller: la ficha que se busca casi siempre es la de una de ellas. */
+/** Los vehículos que están en el taller: la ficha que se busca casi siempre es la de uno de ellos. */
 function EnElTaller() {
   const { api } = useSesion();
   const [ordenes, setOrdenes] = useState<readonly OrdenEnTablero[]>([]);
@@ -98,22 +111,53 @@ function ModelosDeMarca({
   );
 }
 
+interface MarcasProps {
+  readonly titulo: string;
+  readonly marcas: readonly string[];
+  readonly alEscoger: (marca: string) => void;
+}
+
+function Marcas({ titulo, marcas, alEscoger }: MarcasProps) {
+  if (marcas.length === 0) return null;
+  return (
+    <section aria-label={titulo} className="flex flex-col gap-2">
+      <h2 className={TITULO}>{titulo}</h2>
+      <ul className="grid grid-cols-3 gap-2 md:grid-cols-5">
+        {marcas.map((m) => (
+          <li key={m}>
+            <button
+              type="button"
+              onClick={() => alEscoger(m)}
+              className="min-h-17 w-full rounded-xl bg-card px-1 font-heading text-2xl leading-tight font-medium active:bg-accent"
+            >
+              {m}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Buscador() {
   const { api } = useSesion();
-  const [fichas, setFichas] = useState<readonly FichaResumen[] | null>(null);
+  const vehiculos = useTaller()?.vehiculos ?? 'AMBOS';
+  const [todas, setTodas] = useState<readonly FichaResumen[] | null>(null);
+  const fichas = todas?.filter((f) => atiende(vehiculos, f.tipo));
   const [busqueda, setBusqueda] = useState('');
-  const [marca, setMarca] = useState<string | null>(null);
+  const [marca, setMarca] = useState<Pick<FichaResumen, 'tipo' | 'marca'> | null>(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    api('/catalogos/fichas', z.array(fichaResumen)).then(setFichas, () => setError(true));
+    api('/catalogos/fichas', z.array(fichaResumen)).then(setTodas, () => setError(true));
   }, [api]);
 
-  const marcas = porMarca(fichas ?? []);
   const buscando = plano(busqueda) !== '';
-  const encontradas = buscando
-    ? porMarca((fichas ?? []).filter((f) => coincide(f, busqueda)))
-    : marcas.filter(([m]) => m === marca);
+  const encontradas = porMarca(
+    (fichas ?? []).filter((f) =>
+      buscando ? coincide(f, busqueda) : f.marca === marca?.marca && f.tipo === marca.tipo,
+    ),
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -123,7 +167,7 @@ function Buscador() {
         <Input
           id="buscar-ficha"
           type="search"
-          placeholder="190, NS 200, GN"
+          placeholder={EJEMPLO[vehiculos]}
           value={busqueda}
           onChange={(e) => {
             setBusqueda(e.target.value);
@@ -141,24 +185,14 @@ function Buscador() {
       {!buscando && marca === null && (
         <>
           <EnElTaller />
-          {marcas.length > 0 && (
-            <section aria-label="Marcas" className="flex flex-col gap-2">
-              <h2 className={TITULO}>Por marca</h2>
-              <ul className="grid grid-cols-3 gap-2 md:grid-cols-5">
-                {marcas.map(([m]) => (
-                  <li key={m}>
-                    <button
-                      type="button"
-                      onClick={() => setMarca(m)}
-                      className="min-h-17 w-full rounded-xl bg-card px-1 font-heading text-2xl leading-tight font-medium active:bg-accent"
-                    >
-                      {m}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {TIPOS.map(({ tipo, titulo }) => (
+            <Marcas
+              key={tipo}
+              titulo={vehiculos === 'AMBOS' ? titulo : 'Por marca'}
+              marcas={porMarca((fichas ?? []).filter((f) => f.tipo === tipo)).map(([m]) => m)}
+              alEscoger={(m) => setMarca({ tipo, marca: m })}
+            />
+          ))}
         </>
       )}
       {!buscando && marca !== null && (
@@ -175,7 +209,10 @@ function Buscador() {
         <ModelosDeMarca key={m} marca={m} fichas={modelos} />
       ))}
       {buscando && fichas && encontradas.length === 0 && (
-        <p role="status">No hay ficha de ese modelo. Prueba solo con el número, por ejemplo 200.</p>
+        <p role="status">
+          No hay ficha de ese modelo. Prueba con una parte del nombre, por ejemplo{' '}
+          {EJEMPLO[vehiculos]}.
+        </p>
       )}
     </div>
   );

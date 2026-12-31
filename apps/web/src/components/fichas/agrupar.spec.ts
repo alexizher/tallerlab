@@ -28,6 +28,7 @@ describe('ficha técnica en pantalla', () => {
   });
   it('ordena marcas y modelos, con los números por valor', () => {
     const f = (marca: string, modelo: string) => ({
+      tipo: 'MOTO' as const,
       id: modelo,
       marca,
       modelo,

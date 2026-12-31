@@ -1,6 +1,6 @@
 import type { FichaTecnica } from '@tallerlab/contracts';
 import { cn } from '@/lib/utils';
-import { numeroYUnidad, partirValor, textoPagina } from './vista';
+import { enlaceDeFuente, numeroYUnidad, partirValor, textoPagina } from './vista';
 
 type Dato = FichaTecnica['datos'][number];
 
@@ -46,7 +46,7 @@ export function Origen({
 }) {
   const texto = textoPagina(fuente, unicoManual);
   return 'url' in fuente ? (
-    <a href={fuente.url} target="_blank" rel="noreferrer" className="underline">
+    <a href={enlaceDeFuente(fuente)} target="_blank" rel="noreferrer" className="underline">
       {texto}
     </a>
   ) : (

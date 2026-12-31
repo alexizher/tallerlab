@@ -89,6 +89,7 @@ describe('piezas que salen de la ficha', () => {
 
   it('una ficha sin datos no inventa piezas', () => {
     const vacia: FichaTecnica = {
+      tipo: 'MOTO',
       marca: 'X',
       modelo: 'Y',
       variantes: [],

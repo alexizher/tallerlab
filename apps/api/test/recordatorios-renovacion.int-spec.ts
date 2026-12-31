@@ -157,7 +157,7 @@ describe('Recordatorios de renovación (integración)', () => {
     await recordatorios.ejecutar(tallerId, el('03-26'));
 
     expect(correos).toHaveLength(1);
-    expect(correos[0]).toMatchObject({ para: `admin@${SLUG}.co` });
+    expect(correos[0]).toMatchObject({ para: `admin@${SLUG}.example` });
     expect(correos[0]!.texto).toContain('$5.000 COP a la tarjeta VISA terminada en 7265');
     expect(correos[0]!.texto).toContain(
       `https://${SLUG}.tallerlab.example.test/taller/suscripcion`,
@@ -261,7 +261,7 @@ describe('Recordatorios de renovación (integración)', () => {
 
     await programador.correrSiToca(anterior);
     expect(suyos()).toBe(0);
-    expect(correos.find((c) => c.para === `admin@${SLUG}.co`)?.asunto).toContain(
+    expect(correos.find((c) => c.para === `admin@${SLUG}.example`)?.asunto).toContain(
       `se renueva el ${Number(dia.slice(3))} de marzo`,
     );
     await programador.correrSiToca(el(dia));
@@ -271,7 +271,7 @@ describe('Recordatorios de renovación (integración)', () => {
   it('sale en la corrida diaria, sin cobrar, y queda en el historial del panel', async () => {
     const programador = app.get(ProgramadorCobros);
     await programador.correrSiToca(el('03-25'));
-    expect(correos.filter((c) => c.para === `admin@${SLUG}.co`)).toHaveLength(1);
+    expect(correos.filter((c) => c.para === `admin@${SLUG}.example`)).toHaveLength(1);
     expect(cobrar).not.toHaveBeenCalled();
 
     const historial = app.get<HistorialPanelPlataforma>(HISTORIAL_PANEL_PLATAFORMA);

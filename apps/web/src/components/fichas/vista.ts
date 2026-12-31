@@ -1,5 +1,5 @@
 import type { FichaTecnica } from '@tallerlab/contracts';
-import { esCambio, textoFuente } from './agrupar';
+import { esCambio, nombreFuente, textoFuente } from './agrupar';
 
 type Dato = FichaTecnica['datos'][number];
 type Tarea = FichaTecnica['mantenimiento'][number];
@@ -40,7 +40,7 @@ const PRINCIPALES: Readonly<Record<string, readonly RegExp[]>> = {
     /^(capacidad|cantidad).*(cambi|dren|servicio|relleno|con filtro)/,
     /^(viscosidad|tipo)/,
   ],
-  Bujía: [/^referencia|marca|referencia$/, /^calibracion/],
+  Bujía: [/^referencia|marca|referencia$/, /^(calibracion|luz|cambio)/],
   Válvulas: [/admision/, /escape/],
   Llantas: [/^presion delantera/, /^presion trasera/],
 };
@@ -77,6 +77,20 @@ export function esDeCorrea(ficha: FichaTecnica): boolean {
     alguno(/correa|\bcvt\b|variador|aceite de transmision/) &&
     !alguno(/cadena(?! de (la leva|distribucion))|corona/)
   );
+}
+
+/** Solo las motos de cadena llevan piñón y corona. */
+export const llevaKit = (ficha: FichaTecnica): boolean =>
+  ficha.tipo === 'MOTO' && !esDeCorrea(ficha);
+
+/** En un carro las cuatro llantas llevan la misma medida, y el torque de rueda va con ellas. */
+export function llantasDeCarro({ datos, torques }: FichaTecnica): readonly Dato[] {
+  return [
+    ...datos.filter((d) => d.grupo === 'Llantas'),
+    ...torques
+      .filter((t) => /rueda/i.test(t.pieza))
+      .map(({ pieza, ...torque }) => ({ ...torque, grupo: 'Llantas', nombre: pieza })),
+  ];
 }
 
 /** Grupos que el mecánico consulta a cada rato. */
@@ -185,15 +199,21 @@ export function trabajosDeRevision(tareas: readonly Tarea[]): readonly GrupoTrab
 }
 
 export function textoPagina(fuente: Dato['fuente'], unicoManual: boolean): string {
-  return unicoManual && 'pagina' in fuente ? `pág. ${fuente.pagina}` : textoFuente(fuente);
+  return unicoManual && fuente.pagina ? `pág. ${fuente.pagina}` : textoFuente(fuente);
 }
 
+/** Los navegadores abren el PDF en la página con este sufijo. */
+export const enlaceDeFuente = ({ url, pagina }: { url: string; pagina?: number | undefined }) =>
+  pagina ? `${url}#page=${pagina}` : url;
+
+const fuentesDe = (ficha: FichaTecnica) =>
+  [...ficha.datos, ...ficha.torques, ...ficha.mantenimiento].map((x) => x.fuente);
+
 /** Los manuales y sitios de donde sale la ficha, sin repetir. */
-export function origenesDeFicha(ficha: FichaTecnica): readonly string[] {
-  const fuentes = [...ficha.datos, ...ficha.torques, ...ficha.mantenimiento].map((x) => x.fuente);
-  return [
-    ...new Set(
-      fuentes.map((f) => ('url' in f ? textoFuente(f) : f.archivo.replace(/\.pdf$/i, ''))),
-    ),
-  ];
-}
+export const origenesDeFicha = (ficha: FichaTecnica): readonly string[] => [
+  ...new Set(fuentesDe(ficha).map(nombreFuente)),
+];
+
+/** Con un solo documento basta la página; un mismo sitio puede publicar varios. */
+export const esDeUnManual = (ficha: FichaTecnica): boolean =>
+  new Set(fuentesDe(ficha).map((f) => ('url' in f ? f.url : f.archivo))).size === 1;

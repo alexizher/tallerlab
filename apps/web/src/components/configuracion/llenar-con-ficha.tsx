@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  atiende,
   type FichaResumen,
   fichaResumen,
   piezasDeFicha,
@@ -11,6 +12,7 @@ import { z } from 'zod';
 import { Atajos } from '@/components/propuestas/atajos';
 import { Label } from '@/components/ui/label';
 import { useSesion } from '@/lib/sesion';
+import { useTaller } from '@/lib/taller';
 
 /** Escoge un modelo y una de sus revisiones para no escribir la lista de trabajos. */
 export function LlenarConFicha({
@@ -21,16 +23,14 @@ export function LlenarConFicha({
   readonly alElegir: (revision: RevisionDeFicha, modelo: string) => void;
 }) {
   const { api } = useSesion();
-  const [fichas, setFichas] = useState<readonly FichaResumen[]>([]);
+  const vehiculos = useTaller()?.vehiculos ?? 'AMBOS';
+  const [todas, setTodas] = useState<readonly FichaResumen[]>([]);
   const [elegida, setElegida] = useState('');
   const [plan, setPlan] = useState<readonly RevisionDeFicha[]>([]);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    api('/catalogos/fichas', z.array(fichaResumen)).then(
-      (todas) => setFichas(todas.filter((f) => f.conPlan)),
-      () => undefined,
-    );
+    api('/catalogos/fichas', z.array(fichaResumen)).then(setTodas, () => undefined);
   }, [api]);
 
   useEffect(() => {
@@ -45,6 +45,7 @@ export function LlenarConFicha({
     };
   }, [api, elegida]);
 
+  const fichas = todas.filter((f) => f.conPlan && atiende(vehiculos, f.tipo));
   const ficha = fichas.find((f) => f.id === elegida);
   if (fichas.length === 0) return null;
   return (

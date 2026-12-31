@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
+import type { VehiculoDeFicha } from '../domain/fichas.js';
 import type { KitDelTaller } from '../domain/kit-arrastre.js';
 import { normalizarCodigo } from '../domain/lector-catalogo.js';
 import type {
@@ -16,22 +17,32 @@ const MAX_MODELOS = 200;
 export class PrismaCatalogos implements CatalogosRepositorio {
   constructor(@Inject(PrismaTaller) private readonly prisma: PrismaTaller) {}
 
-  moto(motoId: string): Promise<{ placa: string; marca: string; modelo: string } | null> {
+  moto(motoId: string): Promise<VehiculoDeFicha | null> {
     return this.prisma.moto.findUnique({
       where: { id: motoId },
-      select: { placa: true, marca: true, modelo: true },
+      select: {
+        placa: true,
+        marca: true,
+        modelo: true,
+        anio: true,
+        cilindraje: true,
+        motor: true,
+      },
     });
   }
 
-  async modelosDelTaller(): Promise<{ placa: string; marca: string; modelo: string }[]> {
+  async modelosDelTaller(): Promise<VehiculoDeFicha[]> {
     const grupos = await this.prisma.moto.groupBy({
-      by: ['marca', 'modelo'],
+      by: ['marca', 'modelo', 'anio', 'cilindraje', 'motor'],
       _count: { id: true },
       _max: { placa: true },
       orderBy: [{ _count: { id: 'desc' } }, { marca: 'asc' }, { modelo: 'asc' }],
       take: MAX_MODELOS,
     });
-    return grupos.map(({ marca, modelo, _max }) => ({ marca, modelo, placa: _max.placa ?? '' }));
+    return grupos.map(({ _count, _max, ...vehiculo }) => ({
+      ...vehiculo,
+      placa: _max.placa ?? '',
+    }));
   }
 
   async nombresDeInventario(): Promise<string[]> {

@@ -169,3 +169,12 @@ test('al registrar un carro basta escribir parte del nombre y tocar la versión'
   await page.getByLabel('Modelo').fill('Roma');
   await expect(page.getByLabel('Modelo')).toHaveValue('Roma');
 });
+
+test('la ficha de un carro muestra aceite y llantas sin nada de motos', async ({ page }) => {
+  const taller = await entrarAlTaller(page);
+  await page.goto(`${taller}/taller/fichas?ficha=hidalga-tunal-2-4-2010-2015`);
+  await expect(page.getByRole('heading', { name: /Tunal 2\.4/ })).toBeVisible();
+  await expect(page.getByText('4,6 L').first()).toBeVisible();
+  await expect(page.getByText('33 PSI', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(/kit de arrastre|cadena/i)).toHaveCount(0);
+});

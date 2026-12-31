@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fichasParaMoto } from './fichas.js';
 
 const ficha = (marca: string, modelo: string, variantes: string[] = []): FichaTecnica => ({
+  tipo: 'MOTO',
   marca,
   modelo,
   variantes,

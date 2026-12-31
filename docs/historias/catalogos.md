@@ -1,19 +1,21 @@
-# Catálogos de partes y fichas de motos
+# Catálogos de partes y fichas técnicas
 
-Las fichas técnicas son de motos y sus datos son inventados. El cliente no entra a este módulo.
+Hay fichas de motos y de carros, con datos inventados. El cliente no entra a este módulo.
 
 ## HU-CAT-01: Consultar la ficha técnica
 
 Como mecánico quiero ver la ficha del modelo para no buscar el manual.
 
 - Dado un modelo con ficha, cuando lo abro en la orden o en Fichas, entonces veo sus datos y puedo buscar las de otros modelos.
+- Dado un taller que solo atiende carros o motos, cuando busco, entonces salen las fichas de ese tipo; si atiende ambos, van en secciones aparte.
 - Dado un modelo sin ficha, cuando lo abro, entonces dice "No hay ficha técnica de este modelo". Sin prueba.
 - Dado un modelo escogido, cuando pido el plan, entonces dice las revisiones por kilometraje.
 - Dado que soy cliente, cuando pido catálogos, entonces no se permite.
 
 Dónde está: `apps/web/src/app/(taller)/taller/fichas/page.tsx`; `GET /catalogos/fichas`,
 `GET /catalogos/fichas/moto`, `GET /catalogos/fichas/:id`; `apps/api/test/catalogos.int-spec.ts`,
-`apps/e2e/tests/celular-taller.spec.ts`.
+`apps/api/test/vehiculos-carros.int-spec.ts`, `apps/e2e/tests/celular-taller.spec.ts`,
+`apps/e2e/tests/carros.spec.ts`.
 
 ## HU-CAT-02: Corregir el kit de arrastre
 
@@ -23,6 +25,7 @@ Como mecánico quiero completar el kit de un modelo para que la próxima vez sal
 - Dado que soy recepción, cuando corrijo, entonces no se permite (solo `ADMIN` y `MECANICO`). Sin prueba.
 - Dado otro taller, cuando abre la ficha, entonces no ve mi corrección. Sin prueba.
 - Dado un scooter de correa, cuando abro su ficha, entonces no se ofrece kit.
+- Dada la ficha de un carro, cuando intento guardar un kit, entonces responde 404.
 
 Dónde está: `apps/web/src/app/(taller)/taller/fichas/page.tsx`; `PUT /catalogos/fichas/:id/kit`;
 `apps/api/test/catalogos.int-spec.ts`, `apps/e2e/tests/celular-taller.spec.ts`.
