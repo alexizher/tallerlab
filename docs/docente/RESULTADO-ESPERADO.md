@@ -11,7 +11,7 @@ Lo que tiene la versión completa y sirve de referencia para comparar.
 | Pruebas del front                    | 316                                                    |
 | Pruebas de los emuladores            | 14                                                     |
 | Recorridos de Playwright             | 119                                                    |
-| Cobertura de la API                  | Pendiente de medir con esta versión: `make cobertura`  |
+| Cobertura de la API                  | 95,6 % de líneas, 83,2 % de ramas, 95,4 % de funciones |
 | Cobertura de `apps/web/src/lib`      | 63,2 % de líneas, 74,4 % de ramas, 57,5 % de funciones |
 | Defectos detectados (`make evaluar`) | 12 de 12                                               |
 

@@ -84,7 +84,7 @@ async function pagarCon(page: Page, tarjeta: string): Promise<void> {
   await page.getByLabel('Número de documento').fill('12345678');
   await page.getByLabel('Dirección').fill('Calle 10 # 5-20');
   await page.getByLabel('Departamento').selectOption('Antioquia');
-  await page.getByRole('textbox', { name: 'Ciudad' }).fill('Medellín');
+  await page.getByRole('combobox', { name: 'Ciudad' }).fill('Medellín');
   await page.getByLabel('Celular').fill('300 123 4567');
   await page.getByLabel('Titular').fill('Dueño De Prueba');
   await page.getByLabel('Número de tarjeta').fill(tarjeta);
@@ -100,7 +100,9 @@ test('una tarjeta rechazada no activa el taller y deja pagar con otra a los 10 m
   await abrirPago(page);
   await pagarCon(page, '4000 0000 0000 0002');
 
-  await expect(page.getByText('PagoSim rechazó el pago.')).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'PagoSim rechazó el pago.' }),
+  ).toBeVisible();
   expect(await datosDeTaller(TALLER_VENCIDO)).toMatchObject({ periodosPagados: 0 });
 
   // Otro intento enseguida no llega a la pasarela.
@@ -123,8 +125,9 @@ test('una tarjeta rechazada no activa el taller y deja pagar con otra a los 10 m
 test('un pago pendiente activa el taller cuando llega la confirmación', async ({ page }) => {
   await abrirPago(page);
   await pagarCon(page, '4000 0000 0000 0259');
-  await expect(page.getByText('Estado pendiente')).toBeVisible();
-  const factura = await page.getByText('Factura').locator('strong').innerText();
+  const enConfirmacion = page.getByRole('region', { name: 'Tu pago está en confirmación' });
+  await expect(enConfirmacion).toBeVisible();
+  const factura = /TLB-[\w-]+/.exec(await enConfirmacion.innerText())?.[0];
   expect(await datosDeTaller(TALLER_VENCIDO)).toMatchObject({ periodosPagados: 0 });
 
   const pagos = await control<{ ref: string; bill: string }[]>('GET', '/_pagos');
