@@ -21,3 +21,23 @@ playwright-report/
 
 apps/e2e/resultados/
 junit.xml
+
+# Llaves, certificados y credenciales
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+
+# Respaldos y volcados de la base (los .sql de infra y las migraciones sí van)
+*.dump
+*.sql.gz
+*.bak
+backups/
+respaldos/
+
+# Configuración local
+.claude/
+.vscode/
+.idea/

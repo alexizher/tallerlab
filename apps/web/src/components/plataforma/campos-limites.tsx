@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  type DatosPlan,
-  type FichaPanelPlataforma,
-  funcionPlan,
-  type LimitesPlan,
-} from '@tallerlab/contracts';
+import { type FichaPanelPlataforma, funcionPlan, type LimitesPlan } from '@tallerlab/contracts';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { CLASE_SELECT, FUNCIONES, tope } from './comun';
@@ -26,7 +21,7 @@ function CampoTope({
   const [sinTope, setSinTope] = useState(valor === null);
   return (
     <div className="space-y-1 text-sm">
-      <label className="space-y-1">
+      <label className="flex flex-col gap-1">
         <span>{etiqueta}</span>
         <Input
           name={nombre}
@@ -52,13 +47,13 @@ function CampoTope({
   );
 }
 
-/** Límites de un plan del catálogo: todos los campos son obligatorios. */
-export function CamposLimites({ plan }: { readonly plan: DatosPlan }) {
+/** Límites de un plan, del catálogo o de un taller: todos los campos son obligatorios. */
+export function CamposLimites({ plan }: { readonly plan: LimitesPlan }) {
   return (
     <>
       <CampoTope nombre="usuarios" etiqueta="Usuarios" valor={plan.usuarios} />
       <CampoTope nombre="bahias" etiqueta="Bahías" valor={plan.bahias} />
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Mensajes de WhatsApp al mes</span>
         <Input
           name="whatsappMes"
@@ -103,7 +98,7 @@ export function CamposAjustes({ limites }: { readonly limites: FichaPanelPlatafo
         valor={ajustes.bahias}
         delPlan={delPlan.bahias}
       />
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Mensajes de WhatsApp al mes</span>
         <Input
           name="whatsappMes"

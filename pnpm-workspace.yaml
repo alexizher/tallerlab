@@ -8,7 +8,11 @@ allowBuilds:
   unrs-resolver: true
 
 # CVE-2026-137199 (cross-spawn) y CVE-2026-121707 (effect): dependencias indirectas.
+# CVE-2026-162278 (js-yaml 4), GHSA-mc5p-3gj7-h877 (es-toolkit) y vite: herramientas de desarrollo.
 overrides:
   cross-spawn: ^7.1.0
   effect: ^3.22.1
+  es-toolkit: ^1.53.1
+  js-yaml@4: ^4.3.3
   mysql2: '>=3.24.7'
+  vite@8: ^8.3.7

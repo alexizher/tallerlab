@@ -3,7 +3,7 @@ import { Label } from '@/components/ui/label';
 
 interface CampoProps extends React.ComponentProps<typeof Input> {
   readonly etiqueta: string;
-  readonly ayuda?: string;
+  readonly ayuda?: string | undefined;
   readonly name: string;
 }
 

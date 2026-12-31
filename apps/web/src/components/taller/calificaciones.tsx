@@ -3,6 +3,7 @@
 import { type ResumenCalificaciones, resumenCalificaciones } from '@tallerlab/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Paginacion, usePaginas } from '@/components/paginacion';
 import { Placa } from '@/components/placa';
 import { formatoDiaCorto, hoyColombia, sumarDias } from '@/lib/fechas';
 import { useSesion } from '@/lib/sesion';
@@ -76,6 +77,7 @@ export function PanelCalificaciones() {
 }
 
 function Resumen({ resumen }: { readonly resumen: ResumenCalificaciones }) {
+  const { visibles, paginacion } = usePaginas(resumen.comentarios);
   if (resumen.encuestas === 0)
     return <p className="text-muted-foreground">Nadie calificó el servicio en esas fechas.</p>;
   return (
@@ -109,24 +111,27 @@ function Resumen({ resumen }: { readonly resumen: ResumenCalificaciones }) {
         {resumen.comentarios.length === 0 ? (
           <p className="text-muted-foreground">Ninguna calificación trae comentario.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {resumen.comentarios.map((c) => (
-              <li key={c.ordenId}>
-                <Link
-                  href={`/taller/ordenes/${c.ordenId}`}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-card p-3 hover:ring-2 hover:ring-primary"
-                >
-                  <Placa placa={c.placa} />
-                  <span className="font-semibold">{c.estrellas} de 5</span>
-                  <span className="w-full whitespace-pre-line break-words">{c.comentario}</span>
-                  <span className="w-full text-sm text-muted-foreground">
-                    Orden {c.ordenNumero} · {formatoDiaCorto(diaColombia(c.creadaEn))} ·{' '}
-                    {c.mecanico ?? 'Sin mecánico asignado'}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="flex flex-col gap-2">
+              {visibles.map((c) => (
+                <li key={c.ordenId}>
+                  <Link
+                    href={`/taller/ordenes/${c.ordenId}`}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-card p-3 hover:ring-2 hover:ring-primary"
+                  >
+                    <Placa placa={c.placa} />
+                    <span className="font-semibold">{c.estrellas} de 5</span>
+                    <span className="w-full whitespace-pre-line break-words">{c.comentario}</span>
+                    <span className="w-full text-sm text-muted-foreground">
+                      Orden {c.ordenNumero} · {formatoDiaCorto(diaColombia(c.creadaEn))} ·{' '}
+                      {c.mecanico ?? 'Sin mecánico asignado'}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Paginacion nombre="Páginas de comentarios" {...paginacion} />
+          </>
         )}
       </section>
     </>

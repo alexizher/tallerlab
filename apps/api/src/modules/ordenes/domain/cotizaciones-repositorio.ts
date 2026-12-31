@@ -3,9 +3,10 @@ import type {
   CotizacionPublica,
   CotizacionTaller,
   DecisionCotizacion,
-  EstadoCotizacion,
   LineaCotizacion,
   NuevaCotizacion,
+  ConsultaCotizaciones,
+  Pagina,
 } from '@tallerlab/contracts';
 import type { Result } from '../../../shared/domain/result.js';
 
@@ -20,7 +21,7 @@ export type ErrorCotizacion =
 
 export interface CotizacionesRepositorio {
   crear(datos: NuevaCotizacion, ahora: Date): Promise<Result<CotizacionTaller, ErrorCotizacion>>;
-  listar(estado: EstadoCotizacion | undefined, ahora: Date): Promise<CotizacionTaller[]>;
+  listar(filtro: ConsultaCotizaciones, ahora: Date): Promise<Pagina<CotizacionTaller>>;
   detalle(id: string, ahora: Date): Promise<CotizacionTaller | null>;
   porEnlace(token: string, ahora: Date): Promise<CotizacionPublica | null>;
   decidir(

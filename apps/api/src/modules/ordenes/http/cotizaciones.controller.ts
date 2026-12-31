@@ -14,12 +14,12 @@ import {
 import {
   canalCotizacion,
   decisionCotizacion,
-  estadosCotizacion,
   nuevaCotizacion,
   type CanalCotizacion,
   type DecisionCotizacion,
-  type EstadoCotizacion,
   type NuevaCotizacion,
+  consultaCotizaciones,
+  type ConsultaCotizaciones,
 } from '@tallerlab/contracts';
 import { z } from 'zod';
 import { RELOJ, type Reloj, type Result } from '../../../shared/domain/index.js';
@@ -50,7 +50,6 @@ function comprobar<T>(resultado: Result<T, ErrorCotizacion>): T {
   const [status, mensaje] = errores[resultado.error];
   throw new HttpException(mensaje, status);
 }
-const consulta = z.strictObject({ estado: estadosCotizacion.optional() });
 
 @Controller('cotizaciones')
 @Roles('ADMIN', 'RECEPCION')
@@ -68,8 +67,8 @@ export class CotizacionesController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  listar(@Query(new ZodValidationPipe(consulta)) filtro: { estado?: EstadoCotizacion }) {
-    return this.repo.listar(filtro.estado, this.reloj.ahora());
+  listar(@Query(new ZodValidationPipe(consultaCotizaciones)) filtro: ConsultaCotizaciones) {
+    return this.repo.listar(filtro, this.reloj.ahora());
   }
 
   @Get('enlace/:token')

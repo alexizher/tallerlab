@@ -1,11 +1,6 @@
 'use client';
 
-import {
-  type PaqueteServicio,
-  paqueteServicio,
-  type VitrinaTaller,
-  vitrinaTaller,
-} from '@tallerlab/contracts';
+import { type PaqueteServicio, paqueteServicio, type VitrinaTaller } from '@tallerlab/contracts';
 import { Clock, MapPin, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -13,23 +8,20 @@ import { z } from 'zod';
 import { buttonVariants } from '@/components/ui/button';
 import { peticion } from '@/lib/api';
 import { formatoPesos, textoDuracion } from '@/lib/formato';
+import { useTaller } from '@/lib/taller';
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-/** La API puede tardar en arrancar: la vitrina no espera más que esto. */
+/** La API puede tardar en arrancar: los servicios no esperan más que esto. */
 const LIMITE_MS = 60_000;
 /** La portada muestra unos pocos; la lista completa está al reservar. */
 const SERVICIOS_EN_PORTADA = 6;
 
 /** Servicios, horario y contacto del taller; llegan de la API sin sesión. */
 export function DatosTaller() {
-  const [taller, setTaller] = useState<VitrinaTaller | null>(null);
+  const taller = useTaller();
   const [paquetes, setPaquetes] = useState<readonly PaqueteServicio[]>([]);
 
   useEffect(() => {
-    peticion('/configuracion/vitrina', vitrinaTaller, { limiteMs: LIMITE_MS }).then(
-      setTaller,
-      () => undefined,
-    );
     peticion('/paquetes/publicos', z.array(paqueteServicio), { limiteMs: LIMITE_MS }).then(
       setPaquetes,
       () => undefined,
@@ -38,13 +30,23 @@ export function DatosTaller() {
 
   return (
     <>
-      {paquetes.length > 0 && <Servicios paquetes={paquetes} />}
-      {taller && <Visitanos taller={taller} />}
+      {paquetes.length > 0 && (
+        <Servicios paquetes={paquetes} recibeReservas={taller?.recibeReservas ?? true} />
+      )}
+      {taller && (taller.direccion || taller.whatsapp || taller.horario) && (
+        <Visitanos taller={taller} />
+      )}
     </>
   );
 }
 
-function Servicios({ paquetes }: { readonly paquetes: readonly PaqueteServicio[] }) {
+function Servicios({
+  paquetes,
+  recibeReservas,
+}: {
+  readonly paquetes: readonly PaqueteServicio[];
+  readonly recibeReservas: boolean;
+}) {
   return (
     <section aria-labelledby="servicios" className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -71,9 +73,11 @@ function Servicios({ paquetes }: { readonly paquetes: readonly PaqueteServicio[]
         ))}
       </ul>
       <Link href="/reservar" className={buttonVariants({ size: 'lg', className: 'self-start' })}>
-        {paquetes.length > SERVICIOS_EN_PORTADA
-          ? `Ver los ${paquetes.length} servicios y reservar`
-          : 'Reservar un servicio'}
+        {!recibeReservas
+          ? 'Pedir turno'
+          : paquetes.length > SERVICIOS_EN_PORTADA
+            ? `Ver los ${paquetes.length} servicios y reservar`
+            : 'Reservar un servicio'}
       </Link>
     </section>
   );

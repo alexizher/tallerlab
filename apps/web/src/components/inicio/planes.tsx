@@ -55,7 +55,7 @@ export function Planes({ catalogo }: { readonly catalogo: CatalogoPublico | null
                     {nombre}
                   </h3>
                   {destacado && dias > 0 && (
-                    <span className="rounded-md bg-acento px-2.5 py-1 text-sm font-medium text-acento-foreground">
+                    <span className="rounded-md bg-accent px-2.5 py-1 text-sm font-medium text-accent-foreground">
                       El de la prueba gratis
                     </span>
                   )}

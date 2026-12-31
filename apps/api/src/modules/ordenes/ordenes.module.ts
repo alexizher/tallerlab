@@ -13,6 +13,11 @@ import {
 import { CotizacionesController } from './http/cotizaciones.controller.js';
 import { PrismaCotizaciones } from './infrastructure/prisma-cotizaciones.js';
 import { CambiarFotosPropuesta, GuardarFotosPropuesta } from './application/fotos-propuesta.js';
+import { GestionarFotosInstalacion } from './application/fotos-instalacion.js';
+import { FOTOS_INSTALACION } from './domain/fotos-instalacion.js';
+import { FotosInstalacionController } from './http/fotos-instalacion.controller.js';
+import { PrismaFotosInstalacion } from './infrastructure/prisma-fotos-instalacion.js';
+import { RegresosController } from './http/regresos.controller.js';
 import { VidaRepuestos } from './application/vida-repuestos.js';
 import { VIDA_REPUESTOS } from './domain/vida-repuestos.js';
 import { PrismaVidaRepuestos } from './infrastructure/prisma-vida-repuestos.js';
@@ -23,6 +28,10 @@ import {
   EncuestaPorEnlaceController,
 } from './http/calificaciones.controller.js';
 import { PrismaCalificaciones } from './infrastructure/prisma-calificaciones.js';
+import { ConsultarHistorialCobros } from './application/consultar-historial-cobros.js';
+import { HISTORIAL_COBROS } from './domain/historial-cobros.js';
+import { HistorialCobrosController } from './http/historial-cobros.controller.js';
+import { PrismaHistorialCobros } from './infrastructure/prisma-historial-cobros.js';
 import { FallasConocidas } from './application/fallas-conocidas.js';
 import { FallasConocidasController } from './http/fallas-conocidas.controller.js';
 import { PrismaFallasConocidas } from './infrastructure/prisma-fallas-conocidas.js';
@@ -49,6 +58,7 @@ import { ConsultarPropuestas } from './application/consultar-propuestas.js';
 import { ProponerRepuesto } from './application/proponer-repuesto.js';
 import { CorregirPropuesta } from './application/corregir-propuesta.js';
 import { AnticipoPropuesta } from './application/anticipo-propuesta.js';
+import { RecibirPiezaCliente } from './application/recibir-pieza-cliente.js';
 import { ResolverPropuesta } from './application/resolver-propuesta.js';
 import { PropuestasController } from './http/propuestas.controller.js';
 import { PropuestasPorEnlaceController } from './http/propuestas-por-enlace.controller.js';
@@ -70,11 +80,14 @@ import { PrismaOrdenRepositorio } from './infrastructure/prisma-orden.repositori
   controllers: [
     CotizacionesController,
     OrdenesController,
+    RegresosController,
+    FotosInstalacionController,
     PropuestasController,
     PropuestasPorEnlaceController,
     PagoPorEnlaceController,
     ReciboPorEnlaceController,
     FallasConocidasController,
+    HistorialCobrosController,
     CalificacionesController,
     EncuestaPorEnlaceController,
   ],
@@ -112,6 +125,8 @@ import { PrismaOrdenRepositorio } from './infrastructure/prisma-orden.repositori
       }),
     },
     { provide: COTIZACIONES_REPOSITORIO, useClass: PrismaCotizaciones },
+    GestionarFotosInstalacion,
+    { provide: FOTOS_INSTALACION, useClass: PrismaFotosInstalacion },
     VidaRepuestos,
     { provide: VIDA_REPUESTOS, useClass: PrismaVidaRepuestos },
     { provide: ORDEN_REPOSITORIO, useClass: PrismaOrdenRepositorio },
@@ -119,6 +134,7 @@ import { PrismaOrdenRepositorio } from './infrastructure/prisma-orden.repositori
     { provide: PROPUESTA_REPOSITORIO, useClass: PrismaPropuestaRepositorio },
     { provide: CIERRE_REPOSITORIO, useClass: PrismaCierreRepositorio },
     { provide: FALLAS_CONOCIDAS, useClass: PrismaFallasConocidas },
+    { provide: HISTORIAL_COBROS, useClass: PrismaHistorialCobros },
     { provide: ENLACES_DE_ORDENES, useClass: PrismaEnlacesDeOrdenes },
     { provide: RECIBO_REPOSITORIO, useClass: PrismaRecibo },
     { provide: CALIFICACIONES_REPOSITORIO, useClass: PrismaCalificaciones },
@@ -127,12 +143,14 @@ import { PrismaOrdenRepositorio } from './infrastructure/prisma-orden.repositori
     PropuestasPorEnlace,
     PagoPorEnlace,
     FallasConocidas,
+    ConsultarHistorialCobros,
     CierreOrden,
     DevolverSaldo,
     ProponerRepuesto,
     CambiarFotosPropuesta,
     GuardarFotosPropuesta,
     CorregirPropuesta,
+    RecibirPiezaCliente,
     ResolverPropuesta,
     AnticipoPropuesta,
     ConsultarPropuestas,

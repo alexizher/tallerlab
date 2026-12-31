@@ -34,6 +34,7 @@ export interface EntradaRegistro {
   readonly nit?: string | undefined;
   readonly vehiculos: VehiculosAtendidos;
   readonly nombreAdmin: string;
+  readonly whatsapp?: string | undefined;
   readonly email: string;
   readonly password: string;
   readonly ip?: string | undefined;
@@ -106,6 +107,7 @@ export class IniciarRegistro {
         nit: entrada.nit?.trim() || null,
         vehiculos: entrada.vehiculos,
         nombreAdmin: entrada.nombreAdmin.trim(),
+        whatsapp: entrada.whatsapp ?? null,
         hashPassword: await this.hasher.hash(entrada.password),
         hashCodigo: this.secretos.firmarCodigo(id, codigo),
         intentos: 0,

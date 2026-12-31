@@ -44,7 +44,6 @@ test.beforeAll(async () => {
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(marcarToques);
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
 });
 
 async function entrar(page: Page): Promise<void> {

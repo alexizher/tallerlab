@@ -5,10 +5,14 @@ import {
   type FichaResumen,
   type FichaTecnica,
   idFicha,
+  type PiezaDeModelos,
+  type PiezaPorCodigo,
+  type PiezasDeFicha,
   type SistemaCatalogo,
   tipoDeVehiculo,
 } from '@tallerlab/contracts';
 import { Result } from '../../../shared/domain/index.js';
+import { piezasDeFicha, piezasDeModelos, planDeFicha } from '../domain/piezas-de-ficha.js';
 import { fichasParaMoto } from '../domain/fichas.js';
 import { conKitDelTaller } from '../domain/kit-arrastre.js';
 import { parecidoModelo } from '../domain/lector-catalogo.js';
@@ -36,6 +40,10 @@ export class ConsultarCatalogos {
     );
   }
 
+  piezaPorCodigo(codigo: string): Promise<PiezaPorCodigo | null> {
+    return this.repo.piezaPorCodigo(codigo);
+  }
+
   /** La lista para buscar un modelo sin tener la moto en el taller. */
   fichas(): FichaResumen[] {
     return FICHAS.map((f) => ({
@@ -43,6 +51,7 @@ export class ConsultarCatalogos {
       marca: f.marca,
       modelo: f.modelo,
       variantes: f.variantes,
+      conPlan: planDeFicha(f).length > 0,
     }));
   }
 
@@ -73,6 +82,35 @@ export class ConsultarCatalogos {
     if (!moto) return Result.fail('MOTO_NO_EXISTE');
     if (esCarro(moto.placa)) return Result.ok([]);
     return Result.ok(await this.conKits(fichasParaMoto(FICHAS, moto.marca, moto.modelo)));
+  }
+
+  /** Piezas y trabajos de la ficha más precisa, listos para cotizar. null si no hay ficha. */
+  async piezasDeMoto(motoId: string): Promise<Result<PiezasDeFicha | null, 'MOTO_NO_EXISTE'>> {
+    const fichas = await this.fichasDeMoto(motoId);
+    if (!fichas.ok) return fichas;
+    const [ficha] = fichas.value;
+    return Result.ok(ficha ? piezasDeFicha(ficha) : null);
+  }
+
+  /** Piezas y plan de un modelo escogido de la lista, sin tener el vehículo. */
+  async piezasDeModelo(id: string): Promise<PiezasDeFicha | null> {
+    const ficha = await this.ficha(id);
+    return ficha ? piezasDeFicha(ficha) : null;
+  }
+
+  /** Lo que usan los modelos que atiende el taller y todavía no está en su inventario. */
+  async piezasDelTaller(): Promise<PiezaDeModelos[]> {
+    const [modelos, nombres] = await Promise.all([
+      this.repo.modelosDelTaller(),
+      this.repo.nombresDeInventario(),
+    ]);
+    const fichas = modelos
+      .filter((m) => !esCarro(m.placa))
+      .flatMap((m) => fichasParaMoto(FICHAS, m.marca, m.modelo).slice(0, 1));
+    const enInventario = new Set(nombres.map((n) => n.trim().toLowerCase()));
+    return piezasDeModelos(await this.conKits([...new Set(fichas)])).filter(
+      (p) => !enInventario.has(p.nombre.toLowerCase()),
+    );
   }
 
   async porSistema(catalogoId: string): Promise<Result<SistemaCatalogo[], 'NO_EXISTE'>> {

@@ -1,31 +1,42 @@
 'use client';
 
 import { type CatalogoPanel, catalogoPanel } from '@tallerlab/contracts';
-import { useCallback, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState } from 'react';
 import { ErrorApi, peticion } from '@/lib/api';
 import { ProveedorNombresPlan } from './catalogo-contexto';
 import { CatalogoPlataforma } from './catalogo-plataforma';
 import { RUTA, textoError } from './comun';
 import { Ingreso } from './ingreso-plataforma';
+import { MarcoPanel } from './marco-panel';
 import { ModelosPlataforma } from './modelos-plataforma';
+import { useSesionPlataforma } from './sesion-plataforma';
 import { Talleres } from './talleres-plataforma';
-
-const SECCIONES = [
-  ['talleres', 'Talleres'],
-  ['catalogo', 'Planes y prueba'],
-  ['modelos', 'Modelos'],
-] as const;
+import { useUbicacionPanel } from './ubicacion-panel';
+import { UsuariosPlataforma } from './usuarios-plataforma';
 
 export function PanelPlataforma() {
-  const [token, setToken] = useState<string | null>(null);
-  const salir = useCallback(() => setToken(null), []);
-  if (!token) return <Ingreso alEntrar={setToken} />;
-  return <Administracion token={token} salir={salir} />;
+  const { token, entrar, renovar, salir } = useSesionPlataforma();
+  if (token === undefined)
+    return (
+      <p role="status" className="grid min-h-svh place-items-center text-sm">
+        Abriendo tu sesión…
+      </p>
+    );
+  if (!token) return <Ingreso alEntrar={entrar} />;
+  return <Administracion token={token} salir={renovar} cerrarSesion={salir} />;
 }
 
-function Administracion({ token, salir }: { readonly token: string; readonly salir: () => void }) {
-  const [seccion, setSeccion] = useState<(typeof SECCIONES)[number][0]>('talleres');
+/** `salir` lo llaman las secciones al recibir un 401: renueva el acceso o vuelve al ingreso. */
+function Administracion({
+  token,
+  salir,
+  cerrarSesion,
+}: {
+  readonly token: string;
+  readonly salir: () => void;
+  readonly cerrarSesion: () => Promise<void>;
+}) {
+  const { ubicacion, ir } = useUbicacionPanel();
   const [catalogo, setCatalogo] = useState<CatalogoPanel | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,35 +58,18 @@ function Administracion({ token, salir }: { readonly token: string; readonly sal
   }, [salir, token]);
 
   return (
-    <main className="mx-auto w-full max-w-screen-2xl space-y-6 px-4 py-5 sm:px-8 sm:py-7">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-5">
-        <div>
-          <p className="text-sm font-semibold text-muted-foreground">TallerLab</p>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-            Administración de plataforma
-          </h1>
-        </div>
-        <Button type="button" variant="outline" onClick={salir}>
-          Cerrar sesión
-        </Button>
-      </header>
-      <nav aria-label="Secciones del panel" className="flex flex-wrap gap-2">
-        {SECCIONES.map(([id, nombre]) => (
-          <Button
-            key={id}
-            type="button"
-            variant={seccion === id ? 'default' : 'outline'}
-            aria-current={seccion === id ? 'page' : undefined}
-            onClick={() => setSeccion(id)}
-          >
-            {nombre}
-          </Button>
-        ))}
-      </nav>
+    <MarcoPanel
+      seccion={ubicacion.seccion}
+      alIr={(seccion) => ir({ seccion })}
+      cerrarSesion={cerrarSesion}
+    >
       <ProveedorNombresPlan catalogo={catalogo}>
-        {seccion === 'talleres' && <Talleres token={token} salir={salir} />}
-        {seccion === 'modelos' && <ModelosPlataforma token={token} salir={salir} />}
-        {seccion === 'catalogo' &&
+        {ubicacion.seccion === 'talleres' && (
+          <Talleres token={token} salir={salir} ubicacion={ubicacion} ir={ir} />
+        )}
+        {ubicacion.seccion === 'modelos' && <ModelosPlataforma token={token} salir={salir} />}
+        {ubicacion.seccion === 'usuarios' && <UsuariosPlataforma token={token} salir={salir} />}
+        {ubicacion.seccion === 'catalogo' &&
           (catalogo ? (
             <CatalogoPlataforma
               catalogo={catalogo}
@@ -87,6 +81,6 @@ function Administracion({ token, salir }: { readonly token: string; readonly sal
             <p role={error ? 'alert' : 'status'}>{error ?? 'Cargando planes…'}</p>
           ))}
       </ProveedorNombresPlan>
-    </main>
+    </MarcoPanel>
   );
 }

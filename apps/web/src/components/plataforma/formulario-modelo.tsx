@@ -78,11 +78,11 @@ export function FormularioModelo({
           ))}
         </select>
       </label>
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Marca</span>
         <Input name="marca" defaultValue={inicial?.marca} maxLength={60} required />
       </label>
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Modelo</span>
         <Input name="modelo" defaultValue={inicial?.modelo} maxLength={60} required />
       </label>
@@ -102,7 +102,7 @@ export function FormularioModelo({
           ))}
         </select>
       </label>
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Cilindraje (cc)</span>
         <Input
           name="cilindraje"

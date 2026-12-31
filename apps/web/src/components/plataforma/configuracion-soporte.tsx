@@ -20,12 +20,12 @@ import { Paquetes } from '@/components/configuracion/paquetes';
 import { Personal } from '@/components/configuracion/personal';
 import { VehiculosTaller } from '@/components/configuracion/vehiculos';
 import { EditorPlantillasCorreo } from '@/components/configuracion/plantillas-correo';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { peticion } from '@/lib/api';
 import { useSesion } from '@/lib/sesion';
 import { ProveedorSesionSoporte } from '@/lib/sesion-soporte';
 import { RUTA, textoError } from './comun';
+import { Pestanas } from './pestanas';
 
 const SECCIONES = [
   ['marca', 'Marca'],
@@ -51,7 +51,6 @@ export function ConfiguracionSoporte({
   readonly salir: () => void;
   readonly alCambiar: (ficha: FichaPanelPlataforma) => void;
 }) {
-  const [abierta, setAbierta] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   const ruta = `${RUTA}/talleres/${ficha.taller.id}`;
@@ -66,42 +65,31 @@ export function ConfiguracionSoporte({
   }, [alCambiar, ruta, token]);
 
   return (
-    <details
-      className="rounded-lg border p-3"
-      onToggle={(e) => {
-        // Las secciones internas también emiten toggle: solo cuenta el de este panel.
-        if (e.target === e.currentTarget && e.currentTarget.open) setAbierta(true);
-      }}
-    >
-      <summary className="cursor-pointer font-medium">Configuración del taller</summary>
-      {abierta && (
-        <div className="mt-3 space-y-4">
-          <label className="block space-y-1 text-sm">
-            <span>Motivo de los cambios de configuración</span>
-            <Input
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              maxLength={500}
-              placeholder="Por ejemplo: el taller pidió corregir su dirección"
-            />
-          </label>
-          <ProveedorSesionSoporte
-            ruta={ruta}
-            token={token}
-            motivo={motivo}
-            alVencer={salir}
-            alGuardar={recargar}
-          >
-            <Secciones />
-          </ProveedorSesionSoporte>
-          {aviso && (
-            <p role="status" className="text-sm">
-              {aviso}
-            </p>
-          )}
-        </div>
+    <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+      <label className="flex flex-col gap-1 text-sm">
+        <span>Motivo de los cambios de configuración</span>
+        <Input
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          maxLength={500}
+          placeholder="Por ejemplo: el taller pidió corregir su dirección"
+        />
+      </label>
+      <ProveedorSesionSoporte
+        ruta={ruta}
+        token={token}
+        motivo={motivo}
+        alVencer={salir}
+        alGuardar={recargar}
+      >
+        <Secciones />
+      </ProveedorSesionSoporte>
+      {aviso && (
+        <p role="status" className="text-sm">
+          {aviso}
+        </p>
       )}
-    </details>
+    </section>
   );
 }
 
@@ -144,19 +132,12 @@ function Secciones() {
   if (!configuracion || !bahias || !paquetes) return <p role="status">Cargando configuración…</p>;
   return (
     <div className="space-y-5">
-      <div role="group" aria-label="Secciones de configuración" className="flex flex-wrap gap-2">
-        {SECCIONES.map(([id, nombre]) => (
-          <Button
-            key={id}
-            type="button"
-            variant={id === seccion ? 'default' : 'outline'}
-            aria-pressed={id === seccion}
-            onClick={() => setSeccion(id)}
-          >
-            {nombre}
-          </Button>
-        ))}
-      </div>
+      <Pestanas
+        nombre="Secciones de configuración"
+        opciones={SECCIONES}
+        actual={seccion}
+        alElegir={setSeccion}
+      />
       {seccion === 'marca' && (
         <MarcaTaller configuracion={configuracion} alCambiar={setConfiguracion} />
       )}

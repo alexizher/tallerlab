@@ -152,6 +152,19 @@ describe('Catálogos de partes (integración)', () => {
     expect(deLaMoto.body[0]).toMatchObject({ marca: 'Rodar', modelo: 'Centella NS 200 FI' });
     expect(deLaMoto.body[0].datos.length).toBeGreaterThan(0);
 
+    const piezas = await http()
+      .get(`/catalogos/fichas/moto/piezas?motoId=${centella.id}`)
+      .set('Authorization', mecanico)
+      .expect(200);
+    expect(piezas.body).toHaveLength(1);
+    expect(piezas.body[0].repuestos.map((r: { nombre: string }) => r.nombre)).toContain(
+      'Aceite de motor SAE 20W50',
+    );
+    await http()
+      .get(`/catalogos/fichas/moto/piezas?motoId=${centella.id}`)
+      .set('Authorization', cliente)
+      .expect(403);
+
     const lista = await http().get('/catalogos/fichas').set('Authorization', mecanico).expect(200);
     const ns160 = lista.body.find((f: { modelo: string }) => f.modelo === 'Centella NS 160');
     expect(ns160).toEqual(expect.not.objectContaining({ datos: expect.anything() }));
@@ -200,6 +213,43 @@ describe('Catálogos de partes (integración)', () => {
       .set('Authorization', cliente)
       .send(vacio)
       .expect(403);
+  });
+
+  it('da el plan por kilometraje de un modelo escogido', async () => {
+    const lista = await http().get('/catalogos/fichas').set('Authorization', mecanico).expect(200);
+    const conPlan = (id: string) => lista.body.find((f: { id: string }) => f.id === id).conPlan;
+    expect(conPlan('kuntur-ktz-125')).toBe(true);
+    expect(conPlan('rodar-centella-ns-200')).toBe(false);
+
+    const res = await http()
+      .get('/catalogos/fichas/kuntur-ktz-125/piezas')
+      .set('Authorization', mecanico)
+      .expect(200);
+    expect(res.body.plan[0]).toMatchObject({ km: 1000 });
+    await http()
+      .get('/catalogos/fichas/no-existe/piezas')
+      .set('Authorization', mecanico)
+      .expect(404);
+  });
+
+  it('propone para el inventario lo que usan los modelos del taller y no tiene', async () => {
+    const jefe = await prisma.usuario.create({
+      data: { email: 'a@t.example', membresias: { create: { tallerId, rol: 'ADMIN' } } },
+    });
+    const admin = `Bearer ${await app.get(TokenAcceso).firmar({ id: jefe.id, rol: 'ADMIN', tallerId })}`;
+    const nombres = async () => {
+      const res = await http()
+        .get('/catalogos/fichas/taller/piezas')
+        .set('Authorization', admin)
+        .expect(200);
+      return res.body.map((p: { nombre: string }) => p.nombre);
+    };
+    expect(await nombres()).toContain('Filtro de aire');
+    await prisma.repuesto.create({
+      data: { tallerId, sku: 'FA', nombre: 'filtro de aire', precioVenta: 1, stock: 0 },
+    });
+    expect(await nombres()).not.toContain('Filtro de aire');
+    await http().get('/catalogos/fichas/taller/piezas').set('Authorization', mecanico).expect(403);
   });
 
   it('el cliente no ve los catálogos', async () => {

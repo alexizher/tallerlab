@@ -5,7 +5,8 @@ import Image from 'next/image';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useSesion } from '@/lib/sesion';
-import { Aviso, type Mensaje, textoError } from './campo';
+import { INGRESO_TALLER } from '@/lib/taller';
+import { Aviso, Campo, type Mensaje, textoError } from './campo';
 
 interface Props {
   readonly configuracion: ConfiguracionTaller;
@@ -16,6 +17,8 @@ export function MarcaTaller({ configuracion, alCambiar }: Props) {
   const { api } = useSesion();
   const [primario, setPrimario] = useState(configuracion.colorPrimario ?? '#24599a');
   const [secundario, setSecundario] = useState(configuracion.colorSecundario ?? '#e8edf3');
+  const [titulo, setTitulo] = useState(configuracion.ingresoTitulo ?? '');
+  const [texto, setTexto] = useState(configuracion.ingresoTexto ?? '');
   const [version, setVersion] = useState(0);
   const [mensaje, setMensaje] = useState<Mensaje>(null);
 
@@ -27,6 +30,19 @@ export function MarcaTaller({ configuracion, alCambiar }: Props) {
       });
       alCambiar(nueva);
       setMensaje({ tipo: 'ok', texto: 'Colores guardados. Se aplican al recargar el taller.' });
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: textoError(e) });
+    }
+  }
+
+  async function guardarTextos() {
+    try {
+      const nueva = await api('/configuracion', configuracionTaller, {
+        metodo: 'PATCH',
+        cuerpo: { ingresoTitulo: titulo.trim() || null, ingresoTexto: texto.trim() || null },
+      });
+      alCambiar(nueva);
+      setMensaje({ tipo: 'ok', texto: 'Textos guardados. Se ven en la pantalla de ingreso.' });
     } catch (e) {
       setMensaje({ tipo: 'error', texto: textoError(e) });
     }
@@ -154,6 +170,31 @@ export function MarcaTaller({ configuracion, alCambiar }: Props) {
       <Button type="button" onClick={() => void guardar()}>
         Guardar colores
       </Button>
+      <div className="flex flex-col gap-4 border-t border-border pt-6">
+        <h3 className="font-heading text-xl font-semibold">Pantalla de ingreso del personal</h3>
+        <Campo
+          etiqueta="Título"
+          name="ingreso-titulo"
+          value={titulo}
+          minLength={3}
+          maxLength={50}
+          placeholder={INGRESO_TALLER.titulo}
+          onChange={(e) => setTitulo(e.target.value)}
+        />
+        <Campo
+          etiqueta="Descripción"
+          name="ingreso-texto"
+          value={texto}
+          minLength={3}
+          maxLength={140}
+          placeholder={INGRESO_TALLER.texto}
+          ayuda="Si dejas un campo vacío, se usa el texto de ejemplo."
+          onChange={(e) => setTexto(e.target.value)}
+        />
+        <Button type="button" onClick={() => void guardarTextos()}>
+          Guardar textos
+        </Button>
+      </div>
       <Aviso mensaje={mensaje} />
     </section>
   );

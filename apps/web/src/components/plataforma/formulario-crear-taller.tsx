@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ErrorApi, peticion } from '@/lib/api';
+import { normalizarCelular } from '@/lib/celular';
 import type { TextosDireccion } from '@/lib/plan-registro';
 
 const MOTIVOS: Record<NonNullable<SlugDisponible['motivo']>, string> = {
@@ -28,6 +29,7 @@ interface Datos {
   slug: string;
   nit: string;
   nombreAdmin: string;
+  whatsapp: string;
   email: string;
   password: string;
 }
@@ -37,6 +39,7 @@ const VACIO: Datos = {
   slug: '',
   nit: '',
   nombreAdmin: '',
+  whatsapp: '',
   email: '',
   password: '',
 };
@@ -90,10 +93,15 @@ export function FormularioCrearTaller({
     setEnviando(true);
     setError(null);
     try {
-      const { nit, ...resto } = datos;
+      const { nit, whatsapp, ...resto } = datos;
       const r = await peticion('/plataforma/registro', registroIniciado, {
         metodo: 'POST',
-        cuerpo: { ...resto, vehiculos, ...(nit.trim() ? { nit } : {}) },
+        cuerpo: {
+          ...resto,
+          whatsapp: normalizarCelular(whatsapp),
+          vehiculos,
+          ...(nit.trim() ? { nit } : {}),
+        },
       });
       setToken(r.token);
       setPaso('codigo');
@@ -226,6 +234,14 @@ export function FormularioCrearTaller({
         requerido={false}
       />
       <Campo id="nombreAdmin" etiqueta="Tu nombre" valor={datos.nombreAdmin} onCambio={cambiar} />
+      <Campo
+        id="whatsapp"
+        etiqueta="WhatsApp del taller"
+        tipo="tel"
+        valor={datos.whatsapp}
+        onCambio={cambiar}
+        ayuda="Tus clientes te escriben a este número. Celular de 10 dígitos."
+      />
       <Campo id="email" etiqueta="Tu correo" tipo="email" valor={datos.email} onCambio={cambiar} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="password">Contraseña</Label>
@@ -263,6 +279,7 @@ function Campo(props: {
   onCambio: (campo: keyof Datos, valor: string) => void;
   tipo?: string;
   requerido?: boolean;
+  ayuda?: string;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -274,6 +291,7 @@ function Campo(props: {
         onChange={(e) => props.onCambio(props.id, e.target.value)}
         required={props.requerido ?? true}
       />
+      {props.ayuda && <p className="text-sm text-muted-foreground">{props.ayuda}</p>}
     </div>
   );
 }

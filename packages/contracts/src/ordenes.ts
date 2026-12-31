@@ -1,6 +1,7 @@
 import { procedenciaRepuesto } from './procedencia-repuesto.js';
 import { vidaRepuesto } from './vida-repuestos.js';
 import { z } from 'zod';
+import { numeroDePagina, paginaDe } from './paginas.js';
 import { type TipoMotor, tipoMotor } from './vehiculos.js';
 
 export const NIVELES_GASOLINA = [0, 25, 50, 75, 100] as const;
@@ -84,7 +85,7 @@ export const ESTADO_ORDEN: Record<
     taller: 'Esperando aprobación',
     cliente: 'Necesitamos que apruebes un repuesto',
   },
-  ESPERANDO_REPUESTO: { taller: 'Esperando repuesto', cliente: 'Estamos consiguiendo un repuesto' },
+  ESPERANDO_REPUESTO: { taller: 'Esperando repuesto', cliente: 'Esperando un repuesto' },
   CONTROL_CALIDAD: { taller: 'Control de calidad', cliente: 'Revisamos que todo quedó bien' },
   LISTA_PARA_ENTREGA: { taller: 'Lista para entrega', cliente: 'Tu vehículo está listo' },
   PAGADA: { taller: 'Pagada, falta entregar', cliente: 'Recibimos tu pago' },
@@ -258,7 +259,12 @@ export type ConsultaCalificaciones = z.infer<typeof consultaCalificaciones>;
 
 /** Filtro del historial de entregadas: rango por día de Colombia y parte de la placa. */
 export const consultaEntregadas = z
-  .strictObject({ desde: fechaDia, hasta: fechaDia, placa: z.string().trim().max(10).optional() })
+  .strictObject({
+    desde: fechaDia,
+    hasta: fechaDia,
+    placa: z.string().trim().max(10).optional(),
+    pagina: numeroDePagina,
+  })
   .refine((c) => c.desde <= c.hasta, { message: 'El inicio debe ser antes del fin' });
 export type ConsultaEntregadas = z.infer<typeof consultaEntregadas>;
 
@@ -267,6 +273,7 @@ export const ordenEntregada = ordenEnTablero.extend({
   total: z.number(),
 });
 export type OrdenEntregada = z.infer<typeof ordenEntregada>;
+export const entregadasPaginadas = paginaDe(ordenEntregada);
 
 export const pasoHistorial = z.object({
   de: z.enum(ESTADOS_ORDEN).nullable(),
@@ -293,7 +300,8 @@ function procedenciaValida(datos: z.infer<typeof datosLinea>): boolean {
   // Las cotizaciones encoladas por versiones anteriores todavía pueden llegar sin procedencia.
   if (!datos.procedencia) return true;
   if (datos.procedencia === 'INVENTARIO') return Boolean(datos.repuestoId) && !datos.marca;
-  return !datos.repuestoId && Boolean(datos.marca);
+  // La pieza que trae el cliente puede llegar sin marca visible.
+  return !datos.repuestoId && (Boolean(datos.marca) || datos.procedencia === 'TRAIDO_POR_CLIENTE');
 }
 
 export const nuevoRepuestoOrden = datosLinea
@@ -321,6 +329,12 @@ export const nuevaPropuesta = datosLinea
     motivo: z.string().trim().max(500).default(''),
     /** El repuesto se compra con plata del cliente: no se aprueba hasta que pague. */
     requierePagoAnticipado: z.boolean().default(false),
+    /** La pieza que trae el cliente ya está en el taller: no hay que esperarla. */
+    piezaEnTaller: z.boolean().default(false),
+  })
+  .refine((p) => !p.piezaEnTaller || p.procedencia === 'TRAIDO_POR_CLIENTE', {
+    path: ['piezaEnTaller'],
+    message: 'Solo la pieza que trae el cliente se marca como entregada',
   })
   .refine((p) => p.tipo === 'MANO_OBRA' || p.motivo.length >= 5, {
     path: ['motivo'],
@@ -357,6 +371,8 @@ export const propuestaRepuesto = z.object({
   requierePagoAnticipado: z.boolean(),
   /** El cliente ya subió el comprobante del anticipo. */
   tieneComprobante: z.boolean(),
+  /** Cuándo entregó el cliente la pieza que trae él. */
+  piezaEntregadaEn: z.iso.datetime().nullable().optional(),
   fotos: z.number().int(),
   versionFotos: z.string().optional(),
   creadaEn: z.iso.datetime(),
@@ -391,12 +407,23 @@ export const correccionPropuesta = z.object({
 });
 export type CorreccionPropuesta = z.infer<typeof correccionPropuesta>;
 
+/** Número de la transferencia que mostrador ve en su banco. Vacío es como no ponerlo. */
+export const referenciaPago = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9-]{4,40}$/, 'La referencia lleva entre 4 y 40 letras, números o guiones')
+    .optional(),
+);
+
 /** Mostrador confirma que el anticipo llegó por Bre-B. */
 export const confirmacionAnticipo = z.object({
   /** El anticipo de repuesto entra solo por Bre-B, con comprobante. */
   metodo: z.literal('BREB'),
   /** La clave del comprobante que mostrador revisó: si el dueño subió otro, no se confirma. */
   comprobanteKey: z.string().min(1),
+  referencia: referenciaPago,
 });
 
 /** Mostrador rechaza el comprobante que revisó: si el dueño subió otro, no se borra. */
@@ -463,11 +490,17 @@ export const registrarDevolucion = z.object({
 });
 export type RegistrarDevolucion = z.infer<typeof registrarDevolucion>;
 
-export const registrarPago = z.object({
-  metodo: metodoPago,
-  /** Versión de la orden que veía quien registra el pago. */
-  version: z.number().int().min(0),
-});
+export const registrarPago = z
+  .object({
+    metodo: metodoPago,
+    /** Versión de la orden que veía quien registra el pago. */
+    version: z.number().int().min(0),
+    referencia: referenciaPago,
+  })
+  .refine((p) => !p.referencia || p.metodo === 'BREB', {
+    path: ['referencia'],
+    message: 'La referencia es solo para pagos por Bre-B',
+  });
 
 export const nuevaFallaConocida = z.object({
   ordenId: z.uuid(),

@@ -10,6 +10,10 @@ export class DireccionesAppEnv implements DireccionesApp {
     return `${await this.urlApp.base()}/acceso#${token}`;
   }
 
+  definirClavePanel(token: string): string {
+    return `${this.urlApp.raiz()}/plataforma/clave#${token}`;
+  }
+
   /** El token va después de "#": el navegador no lo manda al servidor ni queda en registros. */
   async definirClave(token: string): Promise<string> {
     return `${await this.urlApp.base()}/definir-clave#${token}`;

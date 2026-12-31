@@ -22,6 +22,8 @@ import { cn } from '@/lib/utils';
 import { cuerpoPagoRecepcion, type PagoRecepcion } from '@/lib/pagos';
 import { Firma } from './firma';
 import { PagoEnRecepcion } from './pago-recepcion';
+import { RegresosPendientes } from './regresos-pendientes';
+import { RevisionQueToca } from './revision-que-toca';
 import { reducirImagen } from '@/lib/reducir-imagen';
 import { puntosDeRecepcion } from '@/lib/vehiculos';
 
@@ -171,6 +173,7 @@ export function FormularioRecepcion({
         </div>
       </div>
 
+      <RegresosPendientes motoId={moto.id} />
       {garantias.length > 0 && <AvisoGarantias garantias={garantias} />}
       {fallas.length > 0 && <AvisoFallas fallas={fallas} modelo={moto.descripcion} />}
 
@@ -217,6 +220,8 @@ export function FormularioRecepcion({
           <NivelGasolina valor={gasolina} alCambiar={setGasolina} />
         )}
       </section>
+
+      {km.trim() && <RevisionQueToca motoId={moto.id} km={Number(km)} />}
 
       <section className="flex flex-col gap-3">
         <h2 className="font-heading text-2xl font-bold">Estado al recibir</h2>

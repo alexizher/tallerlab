@@ -13,9 +13,11 @@ const TABLAS_DE_PLATAFORMA = [
   'periodo_pagado',
   'aviso_suscripcion',
   'aviso_cobro',
+  'aviso_renovacion',
   'refresh_token',
   'codigo_otp',
   'enlace_clave',
+  'sesion_plataforma',
   'outbox',
   'evento_procesado',
   'auditoria',
@@ -95,6 +97,17 @@ describe('RLS por taller (catálogo de la base)', () => {
     await duena.end();
     await app.end();
   });
+
+  it.each(['aviso_suscripcion', 'aviso_cobro', 'aviso_renovacion'])(
+    'la aplicación de los talleres no puede leer ni escribir %s',
+    async (tabla) => {
+      const { rows } = await duena.query(
+        `SELECT has_table_privilege('tallerlab_app', $1, 'SELECT, INSERT, UPDATE, DELETE') AS puede`,
+        [tabla],
+      );
+      expect(rows).toEqual([{ puede: false }]);
+    },
+  );
 
   /** Corre `trabajo` como el rol de la aplicación con el taller fijado en la transacción. */
   async function comoTaller<T>(taller: string, trabajo: () => Promise<T>): Promise<T> {

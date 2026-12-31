@@ -28,7 +28,7 @@ export function OpcionesVehiculos({
               checked={valor === opcion}
               onChange={() => alCambiar(opcion)}
               required
-              className="size-4 acento-primary"
+              className="size-4 accent-primary"
             />
             {NOMBRE_VEHICULOS[opcion]}
           </label>

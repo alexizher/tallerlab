@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { GARANTIA_INSTALACION, type PropuestaRepuesto } from '@tallerlab/contracts';
+import {
+  faltaPiezaDelCliente,
+  GARANTIA_INSTALACION,
+  type PropuestaRepuesto,
+} from '@tallerlab/contracts';
 import {
   ACCION,
   type AccionLeida,
@@ -107,7 +111,7 @@ export class RepuestosPorBot {
     const nombre = sinEnlaces(propuesta.descripcion);
     return {
       texto: aprobar
-        ? `Aprobaste ${nombre} por ${enPesos(totalDe(propuesta))}. El taller ya puede seguir con tu vehículo ${encontrada.placa}.`
+        ? textoAprobado(encontrada, nombre)
         : `Rechazaste ${nombre}. El taller ya lo sabe y no lo va a cobrar.`,
       botones: [VER_REPUESTOS, BOTON_MENU],
     };
@@ -151,12 +155,19 @@ function descripcion({ propuesta, placa, taller }: Encontrada): string {
     .join('\n');
 }
 
+function textoAprobado({ propuesta, placa }: Encontrada, nombre: string): string {
+  if (faltaPiezaDelCliente(propuesta))
+    return `Confirmaste que traes ${nombre}. Entrégalo en el taller para seguir con tu vehículo ${placa}.`;
+  return `Aprobaste ${nombre} por ${enPesos(totalDe(propuesta))}. El taller ya puede seguir con tu vehículo ${placa}.`;
+}
+
 function detalle(encontrada: Encontrada, aviso = ''): MensajeBot {
   const { propuesta, taller, ordenId } = encontrada;
   const boton = (texto: string, codigo: (typeof ACCION)[keyof typeof ACCION]): BotonBot => ({
     texto,
     accion: accionSobre(codigo, propuesta.id, marcaDe(propuesta)),
   });
+  const porTraer = faltaPiezaDelCliente(propuesta);
   const rechazar = boton('Rechazar', ACCION.PREGUNTAR_RECHAZO);
   if (propuesta.requierePagoAnticipado)
     return {
@@ -172,9 +183,12 @@ function detalle(encontrada: Encontrada, aviso = ''): MensajeBot {
       ],
     };
   return {
-    texto: `${aviso}${descripcion(encontrada)}\n\n¿Lo apruebas?`,
+    texto: `${aviso}${descripcion(encontrada)}\n\n${porTraer ? '¿Lo traes tú?' : '¿Lo apruebas?'}`,
     botones: [
-      boton(`Sí, aprobar ${enPesos(totalDe(propuesta))}`, ACCION.APROBAR),
+      boton(
+        porTraer ? 'Confirmo que lo traigo' : `Sí, aprobar ${enPesos(totalDe(propuesta))}`,
+        ACCION.APROBAR,
+      ),
       rechazar,
       VER_REPUESTOS,
     ],

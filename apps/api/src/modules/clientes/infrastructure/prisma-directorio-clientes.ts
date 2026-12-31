@@ -2,23 +2,31 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { ContextoTaller } from '../../../shared/infrastructure/taller/contexto-taller.js';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
-import type { ClienteDirectorio, DirectorioClientesRepositorio } from '../domain/puertos.js';
-
-/** Escapa % y _ para que el texto se busque literal dentro de ILIKE. */
-const literal = (texto: string) => texto.replace(/[\\%_]/g, (c) => `\\${c}`);
+import { textoLiteral } from '../../../shared/infrastructure/prisma/texto-literal.js';
+import type {
+  ClienteDirectorio,
+  DirectorioClientesRepositorio,
+  FiltroDirectorio,
+} from '../domain/puertos.js';
 
 @Injectable()
 export class PrismaDirectorioClientes implements DirectorioClientesRepositorio {
   constructor(@Inject(PrismaTaller) private readonly prisma: PrismaTaller) {}
 
-  buscar(
-    texto: string,
-    huella: string | null,
-    limite: number,
-    archivados: boolean,
-  ): Promise<ClienteDirectorio[]> {
-    const patron = `%${literal(texto)}%`;
-    const placa = `%${literal(texto.replace(/[\s-]/g, '').toUpperCase())}%`;
+  buscar(filtro: FiltroDirectorio, limite: number, saltar = 0): Promise<ClienteDirectorio[]> {
+    return this.consultar(this.condicion(filtro), limite, saltar);
+  }
+
+  async contar(filtro: FiltroDirectorio): Promise<number> {
+    const [fila] = await this.prisma.$queryRaw<{ total: number }[]>`
+      SELECT COUNT(*)::int AS total FROM cliente c
+      WHERE c.taller_id = ${ContextoTaller.actual()}::uuid AND (${this.condicion(filtro)})`;
+    return fila?.total ?? 0;
+  }
+
+  private condicion({ texto, huellaTelefono: huella, archivados }: FiltroDirectorio): Prisma.Sql {
+    const patron = `%${textoLiteral(texto)}%`;
+    const placa = `%${textoLiteral(texto.replace(/[\s-]/g, '').toUpperCase())}%`;
     const filtro = Prisma.sql`
       ${texto} = ''
          OR c.nombre ILIKE ${patron}
@@ -27,7 +35,7 @@ export class PrismaDirectorioClientes implements DirectorioClientesRepositorio {
     const estado = archivados
       ? Prisma.sql`c.archivado_en IS NOT NULL`
       : Prisma.sql`c.archivado_en IS NULL`;
-    return this.consultar(Prisma.sql`(${filtro}) AND ${estado}`, limite);
+    return Prisma.sql`(${filtro}) AND ${estado}`;
   }
 
   async porId(id: string): Promise<ClienteDirectorio | null> {
@@ -36,7 +44,7 @@ export class PrismaDirectorioClientes implements DirectorioClientesRepositorio {
   }
 
   /** `filtro` se suma al del taller: nunca sale una ficha de otro taller. */
-  private consultar(filtro: Prisma.Sql, limite: number): Promise<ClienteDirectorio[]> {
+  private consultar(filtro: Prisma.Sql, limite: number, saltar = 0): Promise<ClienteDirectorio[]> {
     const tallerId = ContextoTaller.actual();
     return this.prisma.$queryRaw<ClienteDirectorio[]>`
       SELECT c.id, c.nombre, u.email, c.archivado_en AS "archivadoEn",
@@ -49,7 +57,7 @@ export class PrismaDirectorioClientes implements DirectorioClientesRepositorio {
                        JOIN moto m ON m.id = o.moto_id WHERE m.cliente_id = c.id), 0)::float8 AS "totalGastado"
       FROM cliente c JOIN usuario u ON u.id = c.usuario_id
       WHERE c.taller_id = ${tallerId}::uuid AND (${filtro})
-      ORDER BY "ultimaVisita" DESC NULLS LAST, c.nombre
-      LIMIT ${limite}`;
+      ORDER BY "ultimaVisita" DESC NULLS LAST, c.nombre, c.id
+      LIMIT ${limite} OFFSET ${saltar}`;
   }
 }

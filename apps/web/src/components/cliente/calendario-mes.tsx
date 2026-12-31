@@ -109,7 +109,7 @@ export function CalendarioMes({
                 'mx-auto flex size-10 items-center justify-center rounded-full tabular-nums transition-colors',
                 libre && 'bg-primary/15 font-medium hover:bg-primary/30',
                 dia === elegida && 'bg-primary text-primary-foreground hover:bg-primary',
-                !libre && 'text-muted-foreground/60',
+                !libre && dia !== elegida && 'text-muted-foreground/60',
                 motivo && 'line-through',
               )}
             >

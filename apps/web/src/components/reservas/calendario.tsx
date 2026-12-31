@@ -66,8 +66,12 @@ export function CalendarioReservas() {
             {vista === 'dia' ? formatoDia(fecha) : `Semana del ${formatoDia(desde)}`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <div role="group" aria-label="Vista" className="flex rounded-lg bg-muted p-1">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <div
+            role="group"
+            aria-label="Vista"
+            className="flex w-full rounded-lg bg-muted p-1 sm:w-auto"
+          >
             {(['dia', 'semana'] as const).map((v) => (
               <button
                 key={v}
@@ -75,7 +79,7 @@ export function CalendarioReservas() {
                 aria-pressed={vista === v}
                 onClick={() => setVista(v)}
                 className={cn(
-                  'rounded-md px-3 py-1.5 text-sm',
+                  'flex-1 rounded-md px-3 py-1.5 text-sm',
                   vista === v && 'bg-card font-medium shadow-sm',
                 )}
               >
@@ -83,15 +87,17 @@ export function CalendarioReservas() {
               </button>
             ))}
           </div>
-          <Button variant="outline" onClick={() => setFecha(sumarDias(fecha, -paso))}>
-            Anterior
-          </Button>
-          <Button variant="outline" onClick={() => setFecha(hoyColombia())}>
-            Hoy
-          </Button>
-          <Button variant="outline" onClick={() => setFecha(sumarDias(fecha, paso))}>
-            Siguiente
-          </Button>
+          <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+            <Button variant="outline" onClick={() => setFecha(sumarDias(fecha, -paso))}>
+              Anterior
+            </Button>
+            <Button variant="outline" onClick={() => setFecha(hoyColombia())}>
+              Hoy
+            </Button>
+            <Button variant="outline" onClick={() => setFecha(sumarDias(fecha, paso))}>
+              Siguiente
+            </Button>
+          </div>
         </div>
       </div>
       {error && (
@@ -106,7 +112,7 @@ export function CalendarioReservas() {
           className={cn(
             'grid gap-4',
             vista === 'semana' &&
-              'auto-cols-[minmax(12rem,1fr)] grid-flow-col overflow-x-auto pb-2',
+              'md:auto-cols-[minmax(12rem,1fr)] md:grid-flow-col md:overflow-x-auto md:pb-2',
           )}
         >
           {dias.map((dia) => {
@@ -140,7 +146,12 @@ export function CalendarioReservas() {
                           {formatoHora(r.inicio)}
                         </span>
                         <Placa placa={r.placa} />
-                        <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            'min-w-0',
+                            vista === 'dia' && 'basis-full sm:flex-1 sm:basis-0',
+                          )}
+                        >
                           <span className="block font-medium">{r.paquete}</span>
                           {r.motivo && (
                             <span className="block text-sm">&ldquo;{r.motivo}&rdquo;</span>

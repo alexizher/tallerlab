@@ -9,6 +9,9 @@ import type {
 } from '../domain/puertos.js';
 import { ContextoTaller } from '../../../shared/infrastructure/taller/contexto-taller.js';
 
+/** El cliente escribe marca y modelo a mano: basta con los que más atiende el taller. */
+const MAX_MODELOS = 200;
+
 @Injectable()
 export class PrismaCatalogos implements CatalogosRepositorio {
   constructor(@Inject(PrismaTaller) private readonly prisma: PrismaTaller) {}
@@ -18,6 +21,22 @@ export class PrismaCatalogos implements CatalogosRepositorio {
       where: { id: motoId },
       select: { placa: true, marca: true, modelo: true },
     });
+  }
+
+  async modelosDelTaller(): Promise<{ placa: string; marca: string; modelo: string }[]> {
+    const grupos = await this.prisma.moto.groupBy({
+      by: ['marca', 'modelo'],
+      _count: { id: true },
+      _max: { placa: true },
+      orderBy: [{ _count: { id: 'desc' } }, { marca: 'asc' }, { modelo: 'asc' }],
+      take: MAX_MODELOS,
+    });
+    return grupos.map(({ marca, modelo, _max }) => ({ marca, modelo, placa: _max.placa ?? '' }));
+  }
+
+  async nombresDeInventario(): Promise<string[]> {
+    const filas = await this.prisma.repuesto.findMany({ select: { nombre: true } });
+    return filas.map((r) => r.nombre);
   }
 
   async deMarca(marca: string): Promise<CatalogoGuardado[]> {
@@ -53,8 +72,23 @@ export class PrismaCatalogos implements CatalogosRepositorio {
     }));
   }
 
+  /** Un mismo código sale en varios catálogos: vale la descripción que más se repite. */
+  async piezaPorCodigo(codigo: string): Promise<{ codigo: string; descripcion: string } | null> {
+    const codigoNormal = normalizarCodigo(codigo);
+    if (!codigoNormal) return null;
+    const [masUsada] = await this.prisma.piezaCatalogo.groupBy({
+      by: ['codigo', 'descripcion'],
+      where: { codigoNormal },
+      _count: { id: true },
+      orderBy: [{ _count: { id: 'desc' } }, { descripcion: 'asc' }, { codigo: 'asc' }],
+      take: 1,
+    });
+    return masUsada ? { codigo: masUsada.codigo, descripcion: masUsada.descripcion } : null;
+  }
+
   /**
-   * El SKU del inventario se compara sin guiones ni espacios, igual que el código del catálogo.
+   * Los códigos del inventario se comparan sin guiones ni espacios, igual que los del catálogo.
+   * Si el código es el SKU de un repuesto y el adicional de otro, vale el SKU.
    * Se trae el inventario completo: un taller tiene cientos de repuestos, no miles.
    */
   private async repuestosPorCodigo(codigos: readonly string[]) {
@@ -63,6 +97,7 @@ export class PrismaCatalogos implements CatalogosRepositorio {
       select: {
         id: true,
         sku: true,
+        codigos: { select: { codigo: true } },
         nombre: true,
         precioVenta: true,
         stock: true,
@@ -70,11 +105,16 @@ export class PrismaCatalogos implements CatalogosRepositorio {
         vidaDias: true,
       },
     });
+    const porCodigo = [
+      ...filas.flatMap((r) => r.codigos.map(({ codigo }) => ({ codigo, r }))),
+      ...filas.map((r) => ({ codigo: r.sku, r })),
+    ];
     return new Map(
-      filas
-        .filter((r) => buscados.has(normalizarCodigo(r.sku)))
-        .map((r) => [
-          normalizarCodigo(r.sku),
+      porCodigo
+        .map(({ codigo, r }) => ({ codigo: normalizarCodigo(codigo), r }))
+        .filter(({ codigo }) => buscados.has(codigo))
+        .map(({ codigo, r }) => [
+          codigo,
           {
             id: r.id,
             nombre: r.nombre,

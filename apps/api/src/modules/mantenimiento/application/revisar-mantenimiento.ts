@@ -8,6 +8,7 @@ import {
 } from '../domain/puertos.js';
 import {
   avisoDeDocumento,
+  avisoDeRegreso,
   DIAS_PEDIR_KM,
   estadoRepuesto,
   kmEstimado,
@@ -31,6 +32,7 @@ export class RevisarMantenimiento {
     const ultimos = await this.repo.ultimosAvisos(motos.map((m) => m.id));
     const avisos = motos.flatMap((m) => [
       ...this.deRepuestos(m, hoy, ultimos),
+      ...this.deRegresos(m, hoy, ultimos),
       ...this.deDocumentos(m, hoy, ultimos),
       ...(pideKm ? this.deKm(m, hoy, ultimos) : []),
     ]);
@@ -54,6 +56,28 @@ export class RevisarMantenimiento {
           tipo: 'REPUESTO' as const,
           detalle: i.repuesto,
           dias: Math.max(0, estado.diasRestantes ?? 0),
+        },
+      ];
+    });
+  }
+
+  private deRegresos(
+    moto: MotoARevisar,
+    hoy: Date,
+    ultimos: ReadonlyMap<string, Date>,
+  ): AvisoNuevo[] {
+    return moto.regresos.flatMap((r) => {
+      const estado = estadoRepuesto(moto, r, r, hoy);
+      const umbral = avisoDeRegreso(estado);
+      const clave = `REGRESO:${r.id}:${umbral}`;
+      if (umbral === null || ultimos.has(clave)) return [];
+      return [
+        {
+          motoId: moto.id,
+          clave,
+          tipo: 'REGRESO' as const,
+          detalle: r.sinCosto ? `${r.servicio}, sin costo` : r.servicio,
+          dias: umbral === 0 ? 0 : Math.max(1, estado.diasRestantes ?? 1),
         },
       ];
     });

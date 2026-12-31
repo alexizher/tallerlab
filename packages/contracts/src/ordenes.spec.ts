@@ -13,6 +13,11 @@ describe('contrato de propuesta', () => {
       vida: { vidaKm: null, vidaTiempo: null, vidaUnidad: 'DIAS' },
     };
     expect(nuevaPropuesta.safeParse(datos).success).toBe(true);
+    const { marca: _, ...sinMarca } = datos;
+    expect(nuevaPropuesta.safeParse(sinMarca).success).toBe(true);
+    expect(nuevaPropuesta.safeParse({ ...sinMarca, procedencia: 'COMPRADO_FUERA' }).success).toBe(
+      false,
+    );
     for (const cambio of [
       { precioUnitario: 100 },
       { requierePagoAnticipado: true },

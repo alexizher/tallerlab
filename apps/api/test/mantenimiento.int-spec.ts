@@ -137,6 +137,57 @@ describe('Mantenimiento predictivo y vencimientos (integración)', () => {
     expect(eventos).toHaveLength(2);
   });
 
+  it('avisa el regreso por un servicio una semana antes y el día que toca, sin repetirlo', async () => {
+    const orden = await prisma.orden.create({
+      data: {
+        tallerId,
+        numero: numeroOrden(),
+        motoId,
+        estado: 'ENTREGADA',
+        entregadaEn: dias(-38),
+        kmIngreso: 7_500,
+        gasolinaIngreso: 50,
+        firmaIngresoKey: 'f',
+        lineas: {
+          create: {
+            tallerId,
+            tipo: 'MANO_OBRA',
+            descripcion: 'Alineación',
+            cantidad: 1,
+            precioUnitario: 1,
+            origen: 'PAQUETE',
+            vidaDefinida: true,
+            vidaTiempo: 45,
+            regresoSinCosto: true,
+          },
+        },
+      },
+    });
+    const deRegreso = async () =>
+      (await avisos())
+        .map((a) => a.payload as { tipo: string; detalle: string; dias: number })
+        .filter((p) => p.tipo === 'REGRESO')
+        .map((p) => [p.detalle, p.dias]);
+
+    await enTaller(() => revisar.ejecutar(HOY));
+    await enTaller(() => revisar.ejecutar(dias(1)));
+    expect(await deRegreso()).toEqual([['Alineación, sin costo', 7]]);
+    await enTaller(() => revisar.ejecutar(dias(7)));
+    await enTaller(() => revisar.ejecutar(dias(20)));
+    expect(await deRegreso()).toEqual([
+      ['Alineación, sin costo', 7],
+      ['Alineación, sin costo', 0],
+    ]);
+
+    await prisma.lineaOrden.updateMany({
+      where: { ordenId: orden.id },
+      data: { regresoCerradoEn: dias(20) },
+    });
+    await prisma.avisoMantenimiento.deleteMany({ where: { clave: { startsWith: 'REGRESO' } } });
+    await enTaller(() => revisar.ejecutar(dias(21)));
+    expect(await deRegreso()).toHaveLength(2);
+  });
+
   it('no repite el aviso del repuesto antes de 7 días ni el del SOAT en el mismo umbral', async () => {
     await enTaller(() => revisar.ejecutar(HOY));
     await enTaller(() => revisar.ejecutar(HOY));

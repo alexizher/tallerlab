@@ -10,6 +10,8 @@ export const configuracionSchema = z.object({
   proveedor: z.enum(['off', 'pagosim']),
   llavePublica: z.string().nullable(),
   prueba: z.boolean(),
+  taller: z.object({ nombre: z.string(), slug: z.string() }),
+  personalizado: z.boolean(),
   planNombre: z.string(),
   planActualNombre: z.string(),
   valorCop: z.number(),
@@ -17,7 +19,7 @@ export const configuracionSchema = z.object({
   gratisHasta: z.string().nullable(),
   renovacionAuto: z.boolean(),
   tienePerfil: z.boolean(),
-  tarjeta: tarjetaSchema.nullable(),
+  tarjeta: tarjetaSchema.extend({ vence: z.string().nullable() }).nullable(),
   pruebaHasta: z.string().nullable(),
   coberturaHasta: z.string().nullable(),
   periodoPagadoDesde: z.string().nullable(),
@@ -26,6 +28,7 @@ export const configuracionSchema = z.object({
   periodoFinSiguiente: z.string(),
   proximaFechaCobro: z.string().nullable(),
   proximoCobroSiPagaHoy: z.string(),
+  pagoEnCurso: z.lazy(() => estadoCobroSchema).nullable(),
 });
 export const renovacionSchema = z.object({ renovacionAuto: z.boolean() });
 export const checkoutSchema = z.object({
@@ -56,6 +59,8 @@ export const historialSchema = z.object({
   ),
   siguienteCursor: z.string().nullable(),
 });
+
+export const preparacionSchema = z.object({ listo: z.literal(true) });
 
 export type Configuracion = z.infer<typeof configuracionSchema>;
 export type EstadoCobro = z.infer<typeof estadoCobroSchema>;

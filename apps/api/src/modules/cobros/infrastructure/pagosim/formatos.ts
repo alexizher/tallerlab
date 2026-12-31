@@ -1,3 +1,4 @@
+import type { ContactoPagador } from '@tallerlab/contracts';
 import type {
   NuevoClientePasarela,
   ResultadoPasarela,
@@ -21,12 +22,29 @@ function datos(cuerpo: unknown): Objeto {
   return esObjeto(capa.data) ? capa.data : capa;
 }
 
+/**
+ * Nombres del SDK oficial. `department` solo aparece en su tabla de campos, no en el ejemplo de
+ * cobro con tarjeta. Sin fijo se repite el celular: si falta, PagoSim lo muestra en ceros.
+ */
+function datosContacto(contacto: ContactoPagador | null) {
+  if (!contacto) return {};
+  return {
+    country: 'CO',
+    department: contacto.departamento,
+    city: contacto.ciudad,
+    address: contacto.direccion,
+    phone: contacto.telefono ?? contacto.celular,
+    cell_phone: contacto.celular,
+  };
+}
+
 export function datosCliente(cliente: NuevoClientePasarela, prueba: boolean) {
   return {
     token_card: cliente.tokenTarjeta,
     name: cliente.nombre,
+    last_name: cliente.apellido,
     email: cliente.email,
-    ...(cliente.telefono ? { phone: cliente.telefono } : {}),
+    ...datosContacto(cliente.contacto),
     default: true,
     test: prueba ? 'TRUE' : 'FALSE',
   };
@@ -42,6 +60,10 @@ export function datosCobro(cobro: SolicitudCobro, urlConfirmacion: string, prueb
     name: cobro.nombre,
     last_name: cobro.apellido,
     email: cobro.email,
+    ...datosContacto(cobro.contacto),
+    // Así, con esa ortografía, lo envía el SDK de Android a este mismo cobro. Con `department` el
+    // panel de PagoSim muestra el departamento como "NINGUNO".
+    ...(cobro.contacto && { departament: cobro.contacto.departamento }),
     bill: cobro.bill,
     description: cobro.descripcion,
     value: valor,
@@ -53,7 +75,9 @@ export function datosCobro(cobro: SolicitudCobro, urlConfirmacion: string, prueb
     url_response: cobro.urlRespuesta,
     url_confirmation: urlConfirmacion,
     method_confirmation: 'POST',
-    use_default_card_customer: true,
+    // PagoSim une a los clientes por correo: con `true` cobra la última tarjeta registrada con ese
+    // correo, que puede ser de otro taller, y no la de `token_card`.
+    use_default_card_customer: false,
     extras: { extra1: cobro.tallerId, extra2: cobro.cobroId },
     test: prueba ? 'TRUE' : 'FALSE',
   };
@@ -97,13 +121,6 @@ export function leerTarjeta(cuerpo: unknown): TarjetaEnPasarela {
     marca: tarjeta?.franchise?.slice(0, 30) ?? null,
     ultimosCuatro: digitos.length >= 4 ? digitos.slice(-4) : null,
   };
-}
-
-export function tarjetaPredeterminada(cuerpo: unknown): { franchise: string; mask: string } | null {
-  const tarjeta = buscarTarjeta(cuerpo);
-  return tarjeta?.franchise && tarjeta.mask
-    ? { franchise: tarjeta.franchise, mask: tarjeta.mask }
-    : null;
 }
 
 const ESTADOS: Readonly<Record<string, ResultadoPasarela['estado']>> = {
@@ -162,6 +179,7 @@ export function leerRazon(cuerpo: unknown): string | null {
   return Array.from(limpio).slice(0, MAX_RAZON).join('') || null;
 }
 
+/** El cobro responde con nombres en español (`valor`, `recibo`); la consulta, con los `x_`. */
 export function leerTransaccion(cuerpo: unknown): ResultadoPasarela {
   const d = datos(cuerpo);
   const codigo =
@@ -182,15 +200,18 @@ export function leerTransaccion(cuerpo: unknown): ResultadoPasarela {
     'DESCONOCIDO';
   const refPagoSim = texto(d.x_ref_pagosim) ?? texto(d.ref_pagosim);
   const transaccionId =
-    texto(d.x_transaction_id) ?? texto(d.transactionID) ?? texto(d.transaction_id);
+    texto(d.x_transaction_id) ??
+    texto(d.transactionID) ??
+    texto(d.transaction_id) ??
+    texto(d.recibo);
   return {
     estado: estado === 'APROBADO' && (!refPagoSim || !transaccionId) ? 'DESCONOCIDO' : estado,
     refPagoSim,
     transaccionId,
     bill: texto(d.x_id_invoice) ?? texto(d.factura) ?? texto(d.x_id_factura) ?? texto(d.bill),
-    monto: texto(d.x_amount) ?? texto(d.amount) ?? texto(d.value),
-    moneda: texto(d.x_currency_code) ?? texto(d.currency),
+    monto: texto(d.x_amount) ?? texto(d.amount) ?? texto(d.value) ?? texto(d.valor),
+    moneda: texto(d.x_currency_code) ?? texto(d.currency) ?? texto(d.moneda),
     razon: leerRazon(cuerpo),
-    prueba: modoPrueba(d.x_test_request ?? d.test_request),
+    prueba: modoPrueba(d.x_test_request ?? d.test_request ?? d.enpruebas),
   };
 }

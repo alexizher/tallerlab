@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module.js';
+import { corridaQueCobra, fechaDeRenovacion } from '../src/shared/domain/estado-taller.js';
 import { configureApp } from '../src/configure-app.js';
 import { PrismaPlataforma } from '../src/shared/infrastructure/prisma/prisma-plataforma.service.js';
 import { conTaller, crearTallerDePrueba } from './apoyo/taller-de-prueba.js';
@@ -59,7 +60,8 @@ describe('Checkout de suscripción (integración)', () => {
       periodoInicioSiguiente: finPrueba.toISOString(),
       periodoFinSiguiente: '2030-05-14T15:30:00.000Z',
       proximaFechaCobro: null,
-      proximoCobroSiPagaHoy: '2030-05-11T15:30:00.000Z',
+      // La renovación vence el 11 a las 10:30 a. m.; el cobro corre a las 7:00 del día siguiente.
+      proximoCobroSiPagaHoy: '2030-05-12T12:00:00.000Z',
       renovacionAuto: false,
       tienePerfil: false,
       tarjeta: null,
@@ -189,7 +191,15 @@ describe('Checkout de suscripción (integración)', () => {
         email: 'ana@example.com',
         tipoDocumento: 'CC',
         documento: '12345678',
+        contacto: {
+          direccion: 'Calle 10 # 5-20',
+          departamento: 'Antioquia',
+          ciudad: 'Medellín',
+          celular: '3001234567',
+          telefono: null,
+        },
         aceptaRenovacion: true,
+        coberturaHasta: '2020-01-01T00:00:00.000Z',
       })
       .expect(200);
 
@@ -224,8 +234,7 @@ describe('Checkout de suscripción (integración)', () => {
       where: { tallerId: taller.tallerId },
       orderBy: { fin: 'desc' },
     });
-    const proximaFechaCobro = new Date(periodo.fin);
-    proximaFechaCobro.setUTCDate(proximaFechaCobro.getUTCDate() - 3);
+    const proximaFechaCobro = corridaQueCobra(fechaDeRenovacion(periodo.fin));
     expect(configuracion.body).toMatchObject({
       renovacionAuto: true,
       tienePerfil: true,
@@ -251,6 +260,19 @@ describe('Checkout de suscripción (integración)', () => {
     ).resolves.toMatchObject({ renovacionAuto: true });
   });
 
+  it('comprueba la pasarela antes del pago, solo para la administración del taller', async () => {
+    const taller = await crearTallerDePrueba(prisma, SLUG);
+    await prisma.taller.update({
+      where: { id: taller.tallerId },
+      data: { estado: 'SOLO_LECTURA' },
+    });
+    const preparar = () => conTaller(app.getHttpServer(), SLUG).post('/cobros/preparar');
+
+    await preparar().set('Authorization', taller.admin.token).expect(200, { listo: true });
+    await preparar().set('Authorization', taller.mecanico.token).expect(403);
+    await preparar().expect(401);
+  });
+
   it('impide el checkout sin aceptación explícita de renovación', async () => {
     const taller = await crearTallerDePrueba(prisma, SLUG);
 
@@ -264,6 +286,14 @@ describe('Checkout de suscripción (integración)', () => {
         email: 'ana@example.com',
         tipoDocumento: 'CC',
         documento: '12345678',
+        contacto: {
+          direccion: 'Calle 10 # 5-20',
+          departamento: 'Antioquia',
+          ciudad: 'Medellín',
+          celular: '3001234567',
+          telefono: null,
+        },
+        coberturaHasta: null,
       })
       .expect(400);
   });

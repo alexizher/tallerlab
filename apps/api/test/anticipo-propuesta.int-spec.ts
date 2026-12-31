@@ -369,6 +369,17 @@ describe('Anticipo de la propuesta (integración)', () => {
     expect(await prisma.pago.count()).toBe(0);
   });
 
+  it('confirmar guarda la referencia de la transferencia', async () => {
+    await conComprobante();
+    await conTaller(app.getHttpServer())
+      .post(`/propuestas/${propuestaId}/anticipo/confirmar`)
+      .set('Authorization', admin.token)
+      .send({ metodo: 'BREB', comprobanteKey: CLAVE_REVISADA, referencia: 'REF-7788' })
+      .expect(204);
+
+    expect((await prisma.pago.findFirstOrThrow()).referencia).toBe('REF-7788');
+  });
+
   it('confirmar crea un pago de anticipo y aprueba la propuesta', async () => {
     await conComprobante();
     await confirmar(admin.token).expect(204);

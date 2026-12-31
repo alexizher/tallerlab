@@ -84,6 +84,8 @@ export const fichaResumen = z.object({
   marca: z.string(),
   modelo: z.string(),
   variantes: z.array(z.string()),
+  /** El manual trae la tabla de revisiones por kilometraje. */
+  conPlan: z.boolean(),
 });
 export type FichaResumen = z.infer<typeof fichaResumen>;
 
@@ -95,3 +97,39 @@ export function idFicha(ficha: { marca: string; modelo: string }): string {
     .replace(/[^0-9a-z]+/g, '-')
     .replace(/^-|-$/g, '');
 }
+
+/** Lo que el manual manda hacer en la revisión de un kilometraje. */
+export const revisionDeFicha = z.object({
+  km: z.number().int().positive(),
+  trabajos: z.array(z.string()).min(1),
+});
+export type RevisionDeFicha = z.infer<typeof revisionDeFicha>;
+
+/** Lo que la ficha de un modelo permite llenar al cotizar. */
+export const piezasDeFicha = z.object({
+  /** Modelo de la ficha, para que el mecánico vea de dónde sale. */
+  modelo: z.string(),
+  repuestos: z.array(
+    z.object({
+      nombre: z.string(),
+      /** Marca de fábrica, si la referencia la trae: CHISPAX, Acumax... */
+      marca: z.string().nullable(),
+      nota: z.string().nullable(),
+      /** Cada cuántos km lo cambia el plan de mantenimiento; null si no lo dice. */
+      vidaKm: z.number().int().positive().nullable(),
+    }),
+  ),
+  trabajos: z.array(z.string()),
+  /** Revisiones de la tabla del manual, de menor a mayor. Vacío si el manual no trae tabla. */
+  plan: z.array(revisionDeFicha),
+});
+export type PiezasDeFicha = z.infer<typeof piezasDeFicha>;
+
+/** Pieza que usan los modelos que atiende el taller, para crearla en inventario. */
+export const piezaDeModelos = z.object({
+  nombre: z.string(),
+  modelos: z.array(z.string()),
+  /** null si los modelos no coinciden en cada cuánto se cambia. */
+  vidaKm: z.number().int().positive().nullable(),
+});
+export type PiezaDeModelos = z.infer<typeof piezaDeModelos>;

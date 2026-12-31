@@ -17,6 +17,11 @@ import { ErrorApi, peticion } from '@/lib/api';
 import { buscarModelos, usoDelModelo } from '@/lib/modelos-panel';
 import { RUTA, textoError } from './comun';
 import { FormularioModelo, NOMBRE_TIPO } from './formulario-modelo';
+import { Paginacion, usePaginas } from '@/components/paginacion';
+import { Pestanas } from './pestanas';
+
+const PENDIENTES_POR_PAGINA = 5;
+const MODELOS_POR_PAGINA = 12;
 
 type Metodo = 'POST' | 'PUT' | 'DELETE';
 type Cambiar = (metodo: Metodo, ruta: string, cuerpo?: unknown) => Promise<void>;
@@ -29,6 +34,7 @@ export function ModelosPlataforma({
   readonly token: string;
   readonly salir: () => void;
 }) {
+  const [lista, setLista] = useState<'pendientes' | 'catalogo'>('pendientes');
   const [modelos, setModelos] = useState<ModelosPanel | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,9 +66,23 @@ export function ModelosPlataforma({
 
   if (!modelos) return <p role={error ? 'alert' : 'status'}>{error ?? 'Cargando modelos…'}</p>;
   return (
-    <div className="space-y-6">
-      <Pendientes pendientes={modelos.pendientes} cambiar={cambiar} />
-      <Catalogo catalogo={modelos.catalogo} cambiar={cambiar} />
+    <div className="space-y-5">
+      <h2 className="font-heading text-2xl font-semibold">Modelos</h2>
+      <Pestanas
+        nombre="Listas de modelos"
+        opciones={[
+          ['pendientes', `Por aprobar (${modelos.pendientes.length})`],
+          ['catalogo', `Sugeridos (${modelos.catalogo.length})`],
+        ]}
+        actual={lista}
+        alElegir={setLista}
+      />
+      <div hidden={lista !== 'pendientes'}>
+        <Pendientes pendientes={modelos.pendientes} cambiar={cambiar} />
+      </div>
+      <div hidden={lista !== 'catalogo'}>
+        <Catalogo catalogo={modelos.catalogo} cambiar={cambiar} />
+      </div>
     </div>
   );
 }
@@ -74,15 +94,16 @@ function Pendientes({
   readonly pendientes: readonly ModeloPendiente[];
   readonly cambiar: Cambiar;
 }) {
+  const { visibles, paginacion } = usePaginas(pendientes, PENDIENTES_POR_PAGINA);
   return (
     <section
       aria-labelledby="titulo-pendientes"
       className="space-y-4 rounded-xl border bg-card p-4 sm:p-5"
     >
       <div>
-        <h2 id="titulo-pendientes" className="font-heading text-xl font-semibold">
-          Por aprobar ({pendientes.length})
-        </h2>
+        <h3 id="titulo-pendientes" className="font-heading text-xl font-semibold">
+          Por aprobar
+        </h3>
         <p className="max-w-prose text-sm text-muted-foreground">
           Modelos que los talleres escribieron porque no estaban en la lista. Al aprobar uno, se
           sugiere a todos los talleres. Los vehículos ya registrados no cambian.
@@ -92,13 +113,14 @@ function Pendientes({
         <p className="text-sm">No hay modelos por aprobar.</p>
       ) : (
         <ul className="divide-y">
-          {pendientes.map((p) => (
+          {visibles.map((p) => (
             <li key={`${p.tipo}|${p.marca}|${p.modelo}`} className="space-y-2 py-4 first:pt-0">
               <Pendiente pendiente={p} cambiar={cambiar} />
             </li>
           ))}
         </ul>
       )}
+      <Paginacion nombre="Páginas de modelos por aprobar" {...paginacion} />
     </section>
   );
 }
@@ -158,23 +180,43 @@ function Catalogo({
   readonly cambiar: Cambiar;
 }) {
   const [texto, setTexto] = useState('');
-  const visibles = buscarModelos(catalogo, texto);
+  const [agregando, setAgregando] = useState(false);
+  const { visibles, paginacion } = usePaginas(buscarModelos(catalogo, texto), MODELOS_POR_PAGINA);
   return (
     <section
       aria-labelledby="titulo-modelos"
       className="space-y-4 rounded-xl border bg-card p-4 sm:p-5"
     >
-      <h2 id="titulo-modelos" className="font-heading text-xl font-semibold">
-        Modelos sugeridos ({catalogo.length})
-      </h2>
-      <FormularioModelo
-        titulo="Agregar un modelo"
-        boton="Agregar"
-        guardar={(modelo) => cambiar('POST', '', modelo)}
-      />
-      <label className="block max-w-sm space-y-1 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="titulo-modelos" className="font-heading text-xl font-semibold">
+          Modelos sugeridos
+        </h3>
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={agregando}
+          onClick={() => setAgregando(!agregando)}
+        >
+          {agregando ? 'Cancelar' : 'Agregar un modelo'}
+        </Button>
+      </div>
+      {agregando && (
+        <FormularioModelo
+          titulo="Agregar un modelo"
+          boton="Agregar"
+          guardar={(modelo) => cambiar('POST', '', modelo)}
+        />
+      )}
+      <label className="flex max-w-sm flex-col gap-1 text-sm">
         <span>Buscar en la lista</span>
-        <Input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <Input
+          type="search"
+          value={texto}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            paginacion.alIr(1);
+          }}
+        />
       </label>
       {visibles.length === 0 ? (
         <p className="text-sm">Ningún modelo coincide con la búsqueda.</p>
@@ -187,6 +229,7 @@ function Catalogo({
           ))}
         </ul>
       )}
+      <Paginacion nombre="Páginas de modelos sugeridos" {...paginacion} />
     </section>
   );
 }

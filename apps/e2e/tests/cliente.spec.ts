@@ -32,8 +32,10 @@ test('un cliente nuevo crea su cuenta, reserva registrando el vehículo ahí mis
   // Primera vez: el vehículo se registra en la misma caja de reservar, sin el año.
   await page.goto('/reservar');
   await page.getByText(paquete).click();
+  // Se pasa al mes siguiente: la noche del último día del mes, este ya no tiene horas.
   // Se toma el último día con horas del calendario: así la reserva queda a más de 2 horas
   // y se puede cancelar.
+  await page.getByRole('button', { name: 'Mes siguiente' }).click();
   await page
     .getByRole('button', { name: /con horas libres/ })
     .last()
@@ -57,6 +59,7 @@ test('un cliente nuevo crea su cuenta, reserva registrando el vehículo ahí mis
   // Escoge otra hora con la cita pendiente: se le muestra la que tiene y la puede mover.
   await page.goto('/reservar');
   await page.getByText(paquete).click();
+  await page.getByRole('button', { name: 'Mes siguiente' }).click();
   await page
     .getByRole('button', { name: /con horas libres/ })
     .last()
@@ -115,6 +118,7 @@ test('un invitado pide la reserva, la confirma con el enlace del correo, abre su
   await page.goto('/reservar');
   await page.getByText('Dejarlo con el mecánico').click();
   // El último día con horas deja la reserva a más de 2 horas, como en las otras pruebas.
+  await page.getByRole('button', { name: 'Mes siguiente' }).click();
   await page
     .getByRole('button', { name: /con horas libres/ })
     .last()

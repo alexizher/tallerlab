@@ -1,7 +1,9 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import { useTaller } from '@/lib/taller';
+import { usePathname } from 'next/navigation';
+import { TallerNoDisponible } from '@/components/taller-no-disponible';
+import { type ProblemaTaller, useProblemaTaller, useTaller } from '@/lib/taller';
 
 function textoSobre(color: string): string {
   const rgb = color
@@ -14,8 +16,23 @@ function textoSobre(color: string): string {
     : '#ffffff';
 }
 
+/** En el dominio principal, aquí se crea un taller: todavía no hay ninguno que buscar. */
+const RUTA_SIN_TALLER = '/registro';
+
+/** Aparte porque la ruta no se puede leer al prerenderizar, y el problema solo se sabe después. */
+function SinTaller({
+  problema,
+  children,
+}: {
+  readonly problema: ProblemaTaller;
+  readonly children: ReactNode;
+}) {
+  return usePathname() === RUTA_SIN_TALLER ? children : <TallerNoDisponible problema={problema} />;
+}
+
 export function MarcaVisualTaller({ children }: { readonly children: ReactNode }) {
   const taller = useTaller();
+  const problema = useProblemaTaller();
   const principal = taller?.colorPrimario ?? '#1e4f8f';
   const secundario = taller?.colorSecundario ?? '#dfe3e6';
   const estilo = {
@@ -31,10 +48,10 @@ export function MarcaVisualTaller({ children }: { readonly children: ReactNode }
     '--color-secondary': secundario,
     '--secondary-foreground': textoSobre(secundario),
     '--color-secondary-foreground': textoSobre(secundario),
-    '--acento': secundario,
-    '--color-acento': secundario,
-    '--acento-foreground': textoSobre(secundario),
-    '--color-acento-foreground': textoSobre(secundario),
+    '--accent': secundario,
+    '--color-accent': secundario,
+    '--accent-foreground': textoSobre(secundario),
+    '--color-accent-foreground': textoSobre(secundario),
     '--sidebar-primary': principal,
     '--color-sidebar-primary': principal,
     '--sidebar-primary-foreground': textoSobre(principal),
@@ -42,7 +59,7 @@ export function MarcaVisualTaller({ children }: { readonly children: ReactNode }
   } as CSSProperties;
   return (
     <div style={estilo} className="contents">
-      {children}
+      {problema ? <SinTaller problema={problema}>{children}</SinTaller> : children}
     </div>
   );
 }

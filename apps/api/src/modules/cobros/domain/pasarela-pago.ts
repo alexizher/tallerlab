@@ -1,3 +1,5 @@
+import type { ContactoPagador } from '@tallerlab/contracts';
+
 export const PASARELA_PAGO = Symbol('PasarelaPago');
 
 export interface DatosPagador {
@@ -6,6 +8,8 @@ export interface DatosPagador {
   readonly email: string;
   readonly tipoDocumento: string;
   readonly documento: string;
+  /** Null en los perfiles creados antes de pedir estos datos. */
+  readonly contacto: ContactoPagador | null;
 }
 
 export interface TarjetaEnPasarela {
@@ -16,8 +20,9 @@ export interface TarjetaEnPasarela {
 export interface NuevoClientePasarela {
   readonly tokenTarjeta: string;
   readonly nombre: string;
+  readonly apellido: string;
   readonly email: string;
-  readonly telefono?: string;
+  readonly contacto: ContactoPagador;
 }
 
 export interface SolicitudCobro extends DatosPagador {
@@ -44,8 +49,9 @@ export interface ResultadoPasarela {
 }
 
 export interface PasarelaPago {
+  /** Falla si no hay conexión. Se llama antes de que el navegador envíe la tarjeta. */
+  preparar(): Promise<void>;
   crearCliente(datos: NuevoClientePasarela): Promise<TarjetaEnPasarela & { clienteId: string }>;
-  agregarTarjeta(clienteId: string, tokenTarjeta: string): Promise<TarjetaEnPasarela>;
   cobrar(solicitud: SolicitudCobro): Promise<ResultadoPasarela>;
   consultar(refPagoSim: string): Promise<ResultadoPasarela>;
 }

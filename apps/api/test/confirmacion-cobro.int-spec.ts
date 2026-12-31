@@ -5,8 +5,13 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
+import {
+  SERVICIO_CHECKOUT_SUSCRIPCION,
+  type ServicioCheckoutSuscripcion,
+} from '../src/modules/cobros/domain/checkout.js';
 import { PASARELA_PAGO, type PasarelaPago } from '../src/modules/cobros/domain/pasarela-pago.js';
-import { ENV, loadEnv } from '../src/shared/infrastructure/config/env.js';
+import { ProgramadorCobros } from '../src/modules/cobros/infrastructure/programador-cobros.js';
+import { ENV, type Env, loadEnv } from '../src/shared/infrastructure/config/env.js';
 import { PrismaPlataforma } from '../src/shared/infrastructure/prisma/prisma-plataforma.service.js';
 import { crearTallerDePrueba } from './apoyo/taller-de-prueba.js';
 
@@ -28,15 +33,18 @@ describe('Confirmación PagoSim de cobros (integración)', () => {
   beforeAll(async () => {
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     pasarela = {
+      preparar: vi.fn(),
       crearCliente: vi.fn(),
-      agregarTarjeta: vi.fn(),
       cobrar: vi.fn(),
       consultar: vi.fn(),
     };
     const env = {
       ...loadEnv(process.env),
       PAYMENTS_PROVIDER: 'pagosim',
-      PAGOSIM_TEST: true,
+      // Con `get` una prueba puede cambiar el modo.
+      get PAGOSIM_TEST() {
+        return true;
+      },
       PAGOSIM_P_CUST_ID_CLIENTE: CUST_ID,
       PAGOSIM_P_KEY: P_KEY,
       PAGOSIM_PUBLIC_KEY: 'publica-pruebas',
@@ -179,6 +187,151 @@ describe('Confirmación PagoSim de cobros (integración)', () => {
     await expect(
       prisma.periodoPagado.count({ where: { tallerId: otroTaller.tallerId } }),
     ).resolves.toBe(0);
+  });
+
+  describe('un pago retenido se resuelve con otro número de transacción', () => {
+    const retenido = async () => {
+      const datos = await cobroPendiente();
+      await prisma.cobro.update({
+        where: { id: datos.cobro.id },
+        data: { refPagoSim: 'ref-1', transaccionId: 'tx-retenida' },
+      });
+      return datos;
+    };
+    const resuelto = (bill: string, estado: 'APROBADO' | 'RECHAZADO', refPagoSim = 'ref-1') => {
+      vi.mocked(pasarela.consultar).mockResolvedValue({
+        estado,
+        refPagoSim,
+        transaccionId: '000000',
+        bill,
+        monto: '199000.00',
+        moneda: 'COP',
+        prueba: true,
+      });
+      return {
+        x_ref_pagosim: refPagoSim,
+        x_transaction_id: '000000',
+        x_amount: '199000.00',
+        x_currency_code: 'COP',
+        x_signature: firma(refPagoSim, '000000', '199000.00', 'COP'),
+        x_id_invoice: bill,
+        x_test_request: 'true',
+      };
+    };
+    const enviar = (payload: object) =>
+      request(app.getHttpServer()).post('/plataforma/cobros/confirmacion').send(payload);
+
+    it.each([
+      ['RECHAZADO', 0],
+      ['APROBADO', 1],
+    ] as const)('%s por el webhook, aunque llegue repetido', async (estado, periodos) => {
+      const { cobro, bill } = await retenido();
+      const payload = resuelto(bill, estado);
+
+      await enviar(payload).expect(200);
+      await enviar(payload).expect(200);
+
+      await expect(prisma.cobro.findUnique({ where: { id: cobro.id } })).resolves.toMatchObject({
+        estado,
+        refPagoSim: 'ref-1',
+        transaccionId: '000000',
+      });
+      await expect(prisma.periodoPagado.count()).resolves.toBe(periodos);
+    });
+
+    it('otra referencia de PagoSim no resuelve la factura', async () => {
+      const { cobro, bill } = await retenido();
+
+      await enviar(resuelto(bill, 'APROBADO', 'ref-2')).expect(409);
+
+      await expect(prisma.cobro.findUnique({ where: { id: cobro.id } })).resolves.toMatchObject({
+        estado: 'PENDIENTE',
+        refPagoSim: 'ref-1',
+      });
+      expect(pasarela.consultar).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['RECHAZADO', 0],
+      ['APROBADO', 1],
+    ] as const)('%s en la revisión periódica, sin webhook', async (estado, periodos) => {
+      const { taller, cobro, bill } = await retenido();
+      resuelto(bill, estado);
+
+      // Antes de las 7 a. m. de Colombia no corre la renovación diaria.
+      await app.get(ProgramadorCobros).correrSiToca(new Date('2026-12-14T08:00:00Z'));
+
+      await expect(prisma.cobro.findUnique({ where: { id: cobro.id } })).resolves.toMatchObject({
+        estado,
+        tallerId: taller.tallerId,
+      });
+      await expect(prisma.periodoPagado.count()).resolves.toBe(periodos);
+    });
+
+    it('la revisión periódica sigue con los demás pagos si uno falla', async () => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const { cobro, bill } = await retenido();
+      const otro = await crearTallerDePrueba(prisma, 'confirmacion-otro-taller');
+      const cobroOtro = await prisma.cobro.create({
+        data: {
+          tallerId: otro.tallerId,
+          periodoInicio: new Date('2026-12-13T12:00:00Z'),
+          periodoFin: new Date('2027-01-13T12:00:00Z'),
+          plan: 'PRO',
+          valorCop: 199_000,
+          intento: 1,
+          bill: 'TLB-falla-1',
+          refPagoSim: 'ref-falla',
+          creadoEn: new Date('2026-12-01T12:00:00Z'),
+        },
+      });
+      resuelto(bill, 'RECHAZADO');
+      const respuesta = await pasarela.consultar('ref-1');
+      vi.mocked(pasarela.consultar).mockImplementation((ref) =>
+        ref === 'ref-falla' ? Promise.reject(new Error('sin red')) : Promise.resolve(respuesta),
+      );
+
+      await app.get(ProgramadorCobros).correrSiToca(new Date('2026-12-14T08:00:00Z'));
+
+      await expect(prisma.cobro.findUnique({ where: { id: cobro.id } })).resolves.toMatchObject({
+        estado: 'RECHAZADO',
+      });
+      await expect(prisma.cobro.findUnique({ where: { id: cobroOtro.id } })).resolves.toMatchObject(
+        { estado: 'PENDIENTE' },
+      );
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('TLB-falla-1'));
+      error.mockRestore();
+    });
+  });
+
+  it.each([
+    ['de prueba con TallerLab cobrando de verdad', true, false, 'FALLIDO'],
+    ['real con TallerLab en pruebas', false, true, 'PENDIENTE'],
+  ])('un pago %s no activa la cuenta', async (_caso, prueba, modoPrueba, estado) => {
+    const { cobro, bill } = await cobroPendiente();
+    await prisma.cobro.update({ where: { id: cobro.id }, data: { refPagoSim: 'ref-1' } });
+    vi.mocked(pasarela.consultar).mockResolvedValue({
+      estado: 'APROBADO',
+      refPagoSim: 'ref-1',
+      transaccionId: 'tx-1',
+      bill,
+      monto: '199000',
+      moneda: 'COP',
+      prueba,
+    });
+    const env = app.get<Env>(ENV);
+    const modo = vi.spyOn(env, 'PAGOSIM_TEST', 'get').mockReturnValue(modoPrueba);
+    try {
+      await app
+        .get<ServicioCheckoutSuscripcion>(SERVICIO_CHECKOUT_SUSCRIPCION)
+        .conciliarPendientes();
+    } finally {
+      modo.mockRestore();
+    }
+    await expect(
+      prisma.cobro.findUniqueOrThrow({ where: { id: cobro.id } }),
+    ).resolves.toMatchObject({ estado, aplicadoEn: null });
+    await expect(prisma.periodoPagado.count()).resolves.toBe(0);
   });
 
   it('rechaza una firma incorrecta sin consultar ni cambiar el cobro', async () => {

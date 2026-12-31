@@ -22,6 +22,14 @@ export async function avanzarSiNoQuedanPendientes(
     ...(await propuestas.aprobadasDeLaRonda(orden.id)),
     ...(resuelta.datos.estado === 'APROBADA' ? [resuelta] : []),
   ];
+  orden.resolverAprobacion(await estaTodo(propuestas, aprobadas), actorId);
+}
+
+/** Si el taller ya tiene cada pieza aprobada. */
+export async function estaTodo(
+  propuestas: PropuestaRepositorio,
+  aprobadas: readonly Propuesta[],
+): Promise<boolean> {
   const ids = aprobadas.flatMap((p) => (p.datos.repuestoId ? [p.datos.repuestoId] : []));
-  orden.resolverAprobacion(hayStockPara(aprobadas, await propuestas.stock(ids)), actorId);
+  return hayStockPara(aprobadas, await propuestas.stock(ids));
 }

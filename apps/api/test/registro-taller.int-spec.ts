@@ -70,6 +70,7 @@ describe('Registro propio del taller (integración)', () => {
     email: `${n}${DOMINIO}`,
     password: 'una-clave-larga-1',
     vehiculos: 'CARROS',
+    whatsapp: '3001234567',
     ...cambios,
   });
   const registrar = (cuerpo: object) => http().post('/plataforma/registro').send(cuerpo);
@@ -101,7 +102,12 @@ describe('Registro propio del taller (integración)', () => {
       estado: 'PRUEBA',
       plan: 'TALLER',
       exentoCobro: false,
-      configuracion: { nombre: d.nombreTaller, nit: d.nit, vehiculos: 'CARROS' },
+      configuracion: {
+        nombre: d.nombreTaller,
+        nit: d.nit,
+        vehiculos: 'CARROS',
+        whatsapp: '3001234567',
+      },
       membresias: [{ rol: 'ADMIN', usuario: { email: d.email, nombre: d.nombreAdmin } }],
     });
     const vence = taller.pruebaHasta!.getTime() - Date.now();
@@ -118,6 +124,11 @@ describe('Registro propio del taller (integración)', () => {
       .set('Authorization', `Bearer ${login.body.accessToken}`)
       .send({ nombre: 'B1' })
       .expect(201);
+  });
+
+  it('sin WhatsApp el registro sigue sirviendo y uno mal escrito se rechaza', async () => {
+    await registrar(datos('sinwa', { whatsapp: undefined })).expect(202);
+    await registrar(datos('malwa', { whatsapp: '6041234567' })).expect(400);
   });
 
   it('un slug reservado o mal formado se rechaza', async () => {

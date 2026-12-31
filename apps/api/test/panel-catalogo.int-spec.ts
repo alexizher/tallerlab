@@ -321,6 +321,57 @@ describe('Catálogo y soporte desde el panel (integración)', () => {
     await crear('Dos').expect(201);
   });
 
+  it('un plan personalizado fija valor, topes y funciones, y se puede quitar', async () => {
+    const limites = { usuarios: 4, bahias: null, whatsappMes: 10, funciones: ['CAJA_COMPLETA'] };
+    const listar = async () =>
+      (await get('/talleres').query({ buscar: taller.slug, personalizados: 'true' }).expect(200))
+        .body.talleres;
+    await accion({ tipo: 'QUITAR_PERSONALIZADO', motivo }).expect(200);
+    expect(await listar()).toEqual([]);
+
+    const personalizar = { tipo: 'PERSONALIZAR_PLAN', valorCop: 5_000, limites, motivo } as const;
+    const { body } = await accion(personalizar as AccionPanelTaller).expect(200);
+    expect(body).toMatchObject({
+      taller: { personalizado: true, precioMensualCop: 5_000 },
+      cobroSiguiente: { valorCop: 5_000 },
+      limites: { efectivos: limites, ajustes: { funciones: { INVENTARIO: false } } },
+    });
+    expect(await listar()).toEqual([
+      expect.objectContaining({ slug: taller.slug, precioMensualCop: 5_000 }),
+    ]);
+
+    // Con otro plan debajo sigue teniendo solo lo acordado.
+    const conPro = await accion({
+      tipo: 'CAMBIAR_PLAN',
+      plan: 'PRO',
+      cuando: 'AHORA',
+      motivo,
+    }).expect(200);
+    expect(conPro.body.limites.efectivos).toEqual(limites);
+
+    const quitado = await accion({ tipo: 'QUITAR_PERSONALIZADO', motivo }).expect(200);
+    expect(quitado.body).toMatchObject({
+      taller: { personalizado: false },
+      precioMensualEspecialCop: null,
+      limites: { ajustes: {} },
+    });
+  });
+
+  it('rechaza un plan personalizado sin valor o con límites incompletos', async () => {
+    const limites = { usuarios: 1, bahias: 1, whatsappMes: 0, funciones: [] };
+    for (const malo of [
+      { valorCop: 0, limites },
+      { valorCop: null, limites },
+      { valorCop: 5_000, limites: { usuarios: 1 } },
+    ]) {
+      await accion({
+        tipo: 'PERSONALIZAR_PLAN',
+        motivo,
+        ...malo,
+      } as unknown as AccionPanelTaller).expect(400);
+    }
+  });
+
   it('explica la restricción y reenvía la invitación solo a personal del taller', async () => {
     const otro = await crearTallerDePrueba(prisma, 'panel-catalogo-otro');
     const pendiente = await crearPersonal(

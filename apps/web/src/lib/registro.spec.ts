@@ -41,6 +41,17 @@ describe('registro del navegador', () => {
     expect(enviados[0]).toMatchObject({ tipo: 'error', mensaje: 'Error: falló [correo]' });
   });
 
+  it('envía cada rechazo de tarjeta, aunque el motivo se repita', async () => {
+    const { registrarTarjetaRechazada } = await import('./registro');
+    registrarTarjetaRechazada('Datos inválidos 4111111111111111, cvc 123');
+    registrarTarjetaRechazada('Datos inválidos 4111111111111111, cvc 123');
+    await vi.waitFor(() => expect(enviados).toHaveLength(2));
+    expect(enviados[0]).toMatchObject({
+      tipo: 'tarjeta-rechazada',
+      motivo: 'Datos inválidos [número], cvc ###',
+    });
+  });
+
   it('sigue funcionando si el navegador bloquea el almacenamiento', async () => {
     vi.stubGlobal('sessionStorage', {
       getItem: () => {

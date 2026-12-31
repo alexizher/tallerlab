@@ -16,6 +16,7 @@ import { formatoPesos, textoDuracion } from '@/lib/formato';
 import { origenDeEnlace, pendienteGuardada } from '@/lib/reserva-pendiente';
 import { useSesion } from '@/lib/sesion';
 import { useTaller } from '@/lib/taller';
+import { Button } from '@/components/ui/button';
 import { CalendarioMes } from './calendario-mes';
 import { ConfirmarReserva } from './confirmar-reserva';
 import { cn } from '@/lib/utils';
@@ -45,6 +46,8 @@ export function SelectorCupos() {
   const [cupos, setCupos] = useState<readonly Cupo[] | null>(null);
   const [elegido, setElegido] = useState<Cupo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sinServicios, setSinServicios] = useState(false);
+  const [intento, setIntento] = useState(0);
   const [motivo, setMotivo] = useState(() => pendiente?.motivo ?? '');
   const [cerrados, setCerrados] = useState<ReadonlyMap<string, string>>(new Map());
   const [disponibles, setDisponibles] = useState<ReadonlySet<string> | null>(null);
@@ -96,13 +99,14 @@ export function SelectorCupos() {
     api('/paquetes/publicos', z.array(paqueteServicio)).then(
       (lista) => {
         setPaquetes(lista);
+        setSinServicios(false);
         if (!pendiente) return;
         const paquete = lista.find((p) => p.id === pendiente.paqueteId);
         setServicio(paquete ? { tipo: 'paquete', paquete } : REVISION);
       },
-      () => setError('No se pudieron cargar los servicios.'),
+      () => setSinServicios(true),
     );
-  }, [api, pendiente]);
+  }, [api, pendiente, intento]);
 
   useEffect(() => {
     if (!servicio) return;
@@ -179,6 +183,22 @@ export function SelectorCupos() {
               className="rounded-md border bg-background px-3 py-2"
             />
           </label>
+        )}
+        {sinServicios && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-card p-4">
+            <p className="min-w-56 flex-1">
+              No pudimos traer la lista de precios. Puede ser tu internet. Vuelve a intentar, o
+              escoge &quot;Dejarlo con el mecánico&quot; y sigue con tu reserva.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 px-4 text-base"
+              onClick={() => setIntento((n) => n + 1)}
+            >
+              Volver a intentar
+            </Button>
+          </div>
         )}
         {paquetes?.map((p) => (
           <label

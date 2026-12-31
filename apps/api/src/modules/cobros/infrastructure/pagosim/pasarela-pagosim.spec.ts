@@ -1,7 +1,15 @@
+import { datosCobro } from './formatos.js';
 import { PasarelaPagoSim } from './pasarela-pagosim.js';
 import { validarFirmaPagoSim } from './firma.js';
 import { PasarelaApagada } from '../pasarela-apagada.js';
 
+const contacto = {
+  direccion: 'Calle 10 # 5-20',
+  departamento: 'Antioquia' as const,
+  ciudad: 'Medellín',
+  celular: '3001234567',
+  telefono: null,
+};
 const config = {
   url: 'http://127.0.0.1:4010/api/pagosim',
   llavePublica: 'publica',
@@ -15,6 +23,7 @@ const pagador = {
   email: 'ana@example.com',
   tipoDocumento: 'CC',
   documento: '123',
+  contacto,
 };
 const solicitud = {
   ...pagador,
@@ -32,6 +41,9 @@ const solicitud = {
 const json = (cuerpo: unknown, status = 200) => Response.json(cuerpo, { status });
 const peticiones = () => vi.fn<typeof fetch>().mockResolvedValueOnce(json({ bearer_token: 'jwt' }));
 
+const falloDeRed = (code: string) =>
+  new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) });
+
 describe('pasarela PagoSim', () => {
   it('crea el cliente con token y devuelve solo marca y últimos cuatro', async () => {
     const fetch = peticiones().mockResolvedValueOnce(
@@ -43,7 +55,9 @@ describe('pasarela PagoSim', () => {
     const cliente = await new PasarelaPagoSim(config, fetch).crearCliente({
       tokenTarjeta: 'token',
       nombre: 'Ana',
+      apellido: 'Paz',
       email: 'ana@example.com',
+      contacto,
     });
     expect(cliente).toEqual({ clienteId: 'c1', marca: 'visa', ultimosCuatro: '0326' });
     expect(fetch.mock.calls[1]?.[0]).toBe(
@@ -51,26 +65,64 @@ describe('pasarela PagoSim', () => {
     );
     expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toMatchObject({
       token_card: 'token',
+      name: 'Ana',
+      last_name: 'Paz',
       default: true,
       test: 'TRUE',
     });
   });
 
-  it('al agregar una tarjeta la deja predeterminada y reutiliza el JWT', async () => {
+  it('repite una vez la llamada si no llegó a conectarse', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(falloDeRed('EAI_AGAIN'))
+      .mockResolvedValueOnce(json({ bearer_token: 'jwt' }));
+    await new PasarelaPagoSim(config, fetch).preparar();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('no repite una llamada que PagoSim pudo recibir, y conserva el código del fallo', async () => {
+    const fetch = peticiones().mockRejectedValue(falloDeRed('ECONNRESET'));
+    const pasarela = new PasarelaPagoSim(config, fetch);
+    await expect(
+      pasarela.crearCliente({
+        tokenTarjeta: 'token',
+        nombre: 'Ana',
+        apellido: 'Paz',
+        email: 'ana@example.com',
+        contacto,
+      }),
+    ).rejects.toMatchObject({ message: 'PagoSim no respondió (ECONNRESET)' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('comprueba la conexión aunque ya tenga una sesión', async () => {
+    const fetch = peticiones().mockRejectedValue(falloDeRed('EAI_AGAIN'));
+    const pasarela = new PasarelaPagoSim(config, fetch);
+    await pasarela.preparar();
+    await expect(pasarela.preparar()).rejects.toThrow('EAI_AGAIN');
+  });
+
+  it('una comprobación fallida no borra la sesión que usan otros cobros', async () => {
     const fetch = peticiones()
-      .mockResolvedValueOnce(
-        json({ success: true, data: [{ franchise: 'visa', mask: '457562******0326' }] }),
-      )
-      .mockResolvedValueOnce(json({ success: true }));
-    await expect(new PasarelaPagoSim(config, fetch).agregarTarjeta('c1', 'token')).resolves.toEqual(
-      {
-        marca: 'visa',
-        ultimosCuatro: '0326',
-      },
-    );
+      .mockResolvedValueOnce(json({}, 503))
+      .mockResolvedValueOnce(json({ success: true, data: { ref_pagosim: 99, cod_respuesta: 1 } }));
+    const pasarela = new PasarelaPagoSim(config, fetch);
+    await pasarela.preparar();
+    await expect(pasarela.preparar()).rejects.toThrow();
+    await expect(pasarela.cobrar(solicitud)).resolves.toMatchObject({ refPagoSim: '99' });
     expect(fetch).toHaveBeenCalledTimes(3);
-    expect(fetch.mock.calls[1]?.[0]).toContain('/v1/customer/add/token');
-    expect(fetch.mock.calls[2]?.[0]).toContain('/payment/v1/customer/reasign/card/default');
+  });
+
+  it('reutiliza el JWT entre operaciones', async () => {
+    const aprobado = { success: true, data: { ref_pagosim: 99, cod_respuesta: 1 } };
+    const fetch = peticiones()
+      .mockResolvedValueOnce(json(aprobado))
+      .mockResolvedValueOnce(json(aprobado));
+    const pasarela = new PasarelaPagoSim(config, fetch);
+    await pasarela.cobrar(solicitud);
+    await pasarela.cobrar(solicitud);
+    expect(fetch).toHaveBeenCalledTimes(3);
     expect(fetch.mock.calls[2]?.[1]?.headers).toMatchObject({ Authorization: 'Bearer jwt' });
   });
 
@@ -92,10 +144,48 @@ describe('pasarela PagoSim', () => {
       url_confirmation: config.urlConfirmacion,
       url_response: solicitud.urlRespuesta,
       extras: { extra1: 'taller', extra2: 'cobro' },
-      use_default_card_customer: true,
+      token_card: 'token',
+      use_default_card_customer: false,
       test: 'TRUE',
     });
   });
+
+  it.each([
+    [1, 'Aceptada', 'Aprobada', 'APROBADO'],
+    [2, 'Rechazada', 'Tarjeta Bloqueada', 'RECHAZADO'],
+    [3, 'Pendiente', 'Transacción pendiente por validación', 'PENDIENTE'],
+    [4, 'Fallida', 'Error de comunicación', 'FALLIDO'],
+  ] as const)(
+    'lee completa la respuesta real del cobro, código %i',
+    async (codigo, estadoPagoSim, respuesta, estado) => {
+      const fetch = peticiones().mockResolvedValueOnce(
+        json({
+          success: true,
+          data: {
+            ref_pagosim: 402225489,
+            factura: 'TLB-1',
+            valor: 119000,
+            moneda: 'COP',
+            estado: estadoPagoSim,
+            respuesta,
+            recibo: 402225489,
+            cod_respuesta: codigo,
+            enpruebas: 1,
+          },
+        }),
+      );
+      await expect(new PasarelaPagoSim(config, fetch).cobrar(solicitud)).resolves.toEqual({
+        estado,
+        refPagoSim: '402225489',
+        transaccionId: '402225489',
+        bill: 'TLB-1',
+        monto: '119000',
+        moneda: 'COP',
+        razon: respuesta,
+        prueba: true,
+      });
+    },
+  );
 
   it.each([408, 429, 500, 503])('deja el HTTP %s como desconocido', async (status) => {
     const fetch = peticiones().mockResolvedValueOnce(json({ success: false }, status));
@@ -221,4 +311,29 @@ it('verifica SHA-256 de PagoSim, incluido monto, moneda y mayúsculas', () => {
     false,
   );
   expect(validarFirmaPagoSim('cust', 'pkey', campos, '00')).toBe(false);
+});
+
+describe('contacto de quien paga', () => {
+  it('envía dirección, ciudad y teléfonos; sin fijo repite el celular', () => {
+    const enviados = {
+      country: 'CO',
+      department: 'Antioquia',
+      departament: 'Antioquia',
+      city: 'Medellín',
+      address: 'Calle 10 # 5-20',
+      phone: '3001234567',
+      cell_phone: '3001234567',
+    };
+    expect(datosCobro(solicitud, 'https://x.test', false)).toMatchObject(enviados);
+    expect(
+      datosCobro({ ...solicitud, contacto: { ...contacto, telefono: '6041234567' } }, '', false),
+    ).toMatchObject({ ...enviados, phone: '6041234567' });
+  });
+
+  it('un perfil anterior, sin contacto, se cobra sin inventar esos datos', () => {
+    const cuerpo = datosCobro({ ...solicitud, contacto: null }, 'https://x.test', false);
+    expect(cuerpo).not.toHaveProperty('address');
+    expect(cuerpo).not.toHaveProperty('departament');
+    expect(cuerpo).not.toHaveProperty('phone');
+  });
 });

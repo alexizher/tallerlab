@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { contactoDeCobro, datosPagador, tarjetaVisible } from '@tallerlab/contracts';
 import { z } from 'zod';
 import type { Request } from 'express';
 import { ENV, type Env } from '../../../shared/infrastructure/config/env.js';
@@ -14,19 +15,15 @@ import {
   type ServicioCheckoutSuscripcion,
 } from '../domain/checkout.js';
 
-const checkout = z.object({
+export const checkout = datosPagador.safeExtend({
+  contacto: contactoDeCobro,
   tokenTarjeta: z.string().trim().min(1).max(500),
-  nombre: z.string().trim().min(1).max(100),
-  apellido: z.string().trim().min(1).max(100),
-  email: z.email().max(254),
-  tipoDocumento: z.enum(['CC', 'CE', 'NIT', 'PP', 'TI']),
-  documento: z
-    .string()
-    .trim()
-    .min(4)
-    .max(20)
-    .regex(/^[\w.-]+$/),
+  tarjeta: tarjetaVisible.optional(),
   aceptaRenovacion: z.literal(true),
+  coberturaHasta: z.iso
+    .datetime()
+    .transform((fecha) => new Date(fecha))
+    .nullable(),
 });
 const cursorHistorial = z.object({ cursor: z.uuid().optional() });
 
@@ -66,6 +63,15 @@ export class CobrosController {
   async activarRenovacion(@TallerActual() tallerId: string) {
     await this.checkoutSuscripcion.activarRenovacion(tallerId);
     return { renovacionAuto: true };
+  }
+
+  @Post('preparar')
+  @HttpCode(200)
+  @PermitidoEnSoloLectura()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async preparar(@TallerActual() tallerId: string) {
+    await this.checkoutSuscripcion.preparar(tallerId);
+    return { listo: true };
   }
 
   @Post('checkout')

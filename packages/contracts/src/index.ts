@@ -6,6 +6,7 @@ export {
   eventoWeb,
   type EventoWeb,
   rutaSinDatos,
+  sinDigitos,
   textoSinDatos,
 } from './registro.js';
 export {
@@ -46,7 +47,9 @@ export {
   actualizarMoto,
   crearMoto,
   modeloMoto,
+  modeloSugerido,
   type ModeloMoto,
+  type ModeloSugerido,
   enlaceMoto,
   moto,
   vistaPublicaMoto,
@@ -108,6 +111,7 @@ export {
 } from './clientes.js';
 export {
   actualizarBahia,
+  whatsappTaller,
   actualizarConfiguracion,
   actualizarPaquete,
   bahia,
@@ -178,6 +182,7 @@ export {
   type PagoRegistrado,
   type ResumenPagos,
   TIPOS_PROPUESTA,
+  referenciaPago,
   registrarPago,
   MAX_FOTOS_PROPUESTA,
   decisionPropuesta,
@@ -214,6 +219,7 @@ export {
   ordenEnTablero,
   ordenEntregada,
   type OrdenEntregada,
+  entregadasPaginadas,
   consultaEntregadas,
   type ConsultaEntregadas,
   pasoHistorial,
@@ -262,6 +268,7 @@ export {
 } from './importar-inventario.js';
 export * from './catalogos.js';
 export * from './fichas.js';
+export * from './historial-cobros.js';
 
 /** Códigos de error de los límites por plan (cuerpo 403: `{ code, message }`). */
 export const PLAN_SIN_FUNCION = 'PLAN_SIN_FUNCION';
@@ -284,10 +291,23 @@ export {
 export {
   unidadVida,
   ajusteVidaRepuesto,
+  cambioAnotado,
   vidaRepuestoOrden,
   type AjusteVidaRepuesto,
+  type CambioAnotado,
   type VidaRepuestoOrden,
 } from './vida-repuestos.js';
+
+export {
+  ajusteRegreso,
+  regresoPendiente,
+  regresoServicio,
+  type AjusteRegreso,
+  type RegresoPendiente,
+  type RegresoServicio,
+} from './regreso-servicio.js';
+
+export { esAceiteDeMotor } from './aceite-motor.js';
 
 export { reciboOrden, type ReciboOrden } from './recibo.js';
 
@@ -295,6 +315,7 @@ export {
   procedenciaRepuesto,
   procedenciaDe,
   PROCEDENCIA_REPUESTO,
+  faltaPiezaDelCliente,
   GARANTIA_INSTALACION,
   type ProcedenciaRepuesto,
 } from './procedencia-repuesto.js';
@@ -324,8 +345,29 @@ export {
   type PedidosSugeridos,
 } from './compras.js';
 export * from './cotizaciones.js';
+export * from './paginas.js';
+export {
+  clientesPaginados,
+  consultaClientes,
+  type ConsultaClientes,
+  consultaRepuestos,
+  type ConsultaRepuestos,
+  repuestosPaginados,
+} from './listas.js';
 export * from './comisiones.js';
 export * from './turnstile.js';
 export * from './panel-plataforma.js';
 export * from './panel-modelos.js';
 export * from './telegram.js';
+export * from './usuarios-panel.js';
+export * from './facturacion-suscripcion.js';
+export * from './municipios.js';
+export * from './tiempos.js';
+export * from './primeros-pasos.js';
+export {
+  type FotosInstalacion,
+  fotosInstalacion,
+  type MomentoFoto,
+  momentoFoto,
+  NOMBRE_MOMENTO,
+} from './fotos-instalacion.js';

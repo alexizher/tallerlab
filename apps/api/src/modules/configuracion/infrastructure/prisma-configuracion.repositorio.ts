@@ -10,7 +10,7 @@ import type {
 import { ContextoTaller } from '../../../shared/infrastructure/taller/contexto-taller.js';
 
 /** La configuración es una fila por taller. */
-const NOMBRE_INICIAL = 'Mi taller';
+export const NOMBRE_INICIAL = 'Mi taller';
 
 @Injectable()
 export class PrismaConfiguracionRepositorio implements ConfiguracionRepositorio {
@@ -67,6 +67,8 @@ function vacia(): DatosConfiguracion {
     logoKey: null,
     colorPrimario: null,
     colorSecundario: null,
+    ingresoTitulo: null,
+    ingresoTexto: null,
     resenaUrl: null,
     ubicacion: null,
   };
@@ -87,6 +89,8 @@ function aDatos(fila: {
   logoKey: string | null;
   colorPrimario: string | null;
   colorSecundario: string | null;
+  ingresoTitulo: string | null;
+  ingresoTexto: string | null;
   resenaUrl: string | null;
   latitud: number | null;
   longitud: number | null;
@@ -108,6 +112,8 @@ function aDatos(fila: {
     logoKey: fila.logoKey,
     colorPrimario: fila.colorPrimario,
     colorSecundario: fila.colorSecundario,
+    ingresoTitulo: fila.ingresoTitulo,
+    ingresoTexto: fila.ingresoTexto,
     resenaUrl: fila.resenaUrl,
     ubicacion:
       fila.latitud === null || fila.longitud === null

@@ -9,7 +9,7 @@ import {
   paqueteServicio,
 } from '@tallerlab/contracts';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSesion } from '@/lib/sesion';
 import { cn } from '@/lib/utils';
@@ -116,8 +116,19 @@ function useSecciones() {
 
 function Pestanas({ actual }: { readonly actual: SeccionConfiguracion }) {
   const secciones = useSecciones();
+  const barra = useRef<HTMLElement>(null);
+
+  // En celular no caben todas: la activa se centra para que se vea dónde está la persona.
+  useEffect(() => {
+    const nav = barra.current;
+    const activa = nav?.querySelector<HTMLElement>('[aria-current=page]');
+    if (!nav || !activa) return;
+    const centro = activa.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    nav.scrollLeft += centro - (nav.clientWidth - activa.offsetWidth) / 2;
+  }, [actual]);
+
   return (
-    <nav aria-label="Secciones de configuración" className="-mx-1 overflow-x-auto">
+    <nav ref={barra} aria-label="Secciones de configuración" className="-mx-1 overflow-x-auto">
       <ul className="flex gap-1 border-b border-border px-1">
         {secciones.map((s) => (
           <li key={s.id}>
@@ -125,7 +136,7 @@ function Pestanas({ actual }: { readonly actual: SeccionConfiguracion }) {
               href={`/taller/configuracion/${s.id}`}
               aria-current={s.id === actual ? 'page' : undefined}
               className={cn(
-                'block whitespace-nowrap border-b-2 px-3 py-2 text-sm',
+                'flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 text-sm md:min-h-0 md:py-2',
                 s.id === actual
                   ? 'border-primary font-medium text-foreground'
                   : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -191,7 +202,10 @@ export function PanelConfiguracion({ seccion }: { readonly seccion: SeccionConfi
   return (
     <div className="flex flex-col gap-6">
       <p className="font-heading text-sm text-muted-foreground">
-        <Link href="/taller/configuracion" className="hover:underline">
+        <Link
+          href="/taller/configuracion"
+          className="inline-flex min-h-11 items-center hover:underline md:min-h-0"
+        >
           Configuración
         </Link>
       </p>

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { numeroDePagina, paginaDe } from './paginas.js';
 import { tipoMotor } from './vehiculos.js';
 import { procedenciaRepuesto } from './procedencia-repuesto.js';
 
@@ -85,3 +86,10 @@ export const cotizacionTaller = cotizacionPublica.extend({
   ordenId: z.uuid().nullable(),
 });
 export type CotizacionTaller = z.infer<typeof cotizacionTaller>;
+export const cotizacionesPaginadas = paginaDe(cotizacionTaller);
+
+export const consultaCotizaciones = z.strictObject({
+  estado: estadosCotizacion.optional(),
+  pagina: numeroDePagina,
+});
+export type ConsultaCotizaciones = z.infer<typeof consultaCotizaciones>;

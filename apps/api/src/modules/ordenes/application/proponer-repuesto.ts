@@ -6,7 +6,13 @@ import {
   type NuevaPropuesta,
   type NuevoRepuestoOrden,
 } from '@tallerlab/contracts';
-import { type ErrorImagen, Result, type UsuarioAutenticado } from '../../../shared/domain/index.js';
+import {
+  type ErrorImagen,
+  RELOJ,
+  type Reloj,
+  Result,
+  type UsuarioAutenticado,
+} from '../../../shared/domain/index.js';
 import type { TransicionInvalida } from '../domain/estados-orden.js';
 import { Propuesta, RepuestoPropuesto } from '../domain/propuesta.js';
 import {
@@ -35,6 +41,7 @@ export class ProponerRepuesto {
     @Inject(ORDEN_REPOSITORIO) private readonly ordenes: OrdenRepositorio,
     @Inject(PROPUESTA_REPOSITORIO) private readonly propuestas: PropuestaRepositorio,
     private readonly guardarFotos: GuardarFotosPropuesta,
+    @Inject(RELOJ) private readonly reloj: Reloj,
   ) {}
 
   /** El mecánico pide un repuesto con su evidencia; la orden queda esperando al cliente. */
@@ -71,6 +78,9 @@ export class ProponerRepuesto {
       precioUnitario: datos.precioUnitario,
       motivo: datos.motivo,
       requierePagoAnticipado: datos.requierePagoAnticipado,
+      ...(datos.piezaEnTaller
+        ? { piezaEntregadaEn: this.reloj.ahora(), piezaRecibidaPor: actor.id }
+        : {}),
     });
     const guardadas = await this.guardarFotos.ejecutar(ordenId, id, fotos);
     if (!guardadas.ok) return guardadas;

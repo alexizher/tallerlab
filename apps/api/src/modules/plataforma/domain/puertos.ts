@@ -30,6 +30,7 @@ export interface EntradaAltaTaller {
   readonly nit: string | null;
   readonly vehiculos: VehiculosAtendidos;
   readonly nombreAdmin: string;
+  readonly whatsapp: string | null;
   readonly email: string;
   readonly hashPassword: string;
   /** Plan con el que hace la prueba. */

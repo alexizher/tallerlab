@@ -4,7 +4,7 @@ import { PLANES_INICIALES } from '../../../../test/apoyo/planes.js';
 import type { Cifrador } from '../../../shared/domain/cifrador.js';
 import type { Reloj } from '../../../shared/domain/reloj.js';
 import type { Env } from '../../../shared/infrastructure/config/env.js';
-import type { PasarelaPago } from '../domain/pasarela-pago.js';
+import { ErrorPasarela, type PasarelaPago } from '../domain/pasarela-pago.js';
 import type { EntradaCheckout } from '../domain/checkout.js';
 import { CheckoutSuscripcion } from './checkout-suscripcion.js';
 
@@ -21,11 +21,22 @@ const entrada: EntradaCheckout = {
   email: 'ana@example.com',
   tipoDocumento: 'CC',
   documento: '12345678',
+  contacto: {
+    direccion: 'Calle 10 # 5-20',
+    departamento: 'Antioquia',
+    ciudad: 'Medellín',
+    celular: '3001234567',
+    telefono: null,
+  },
   ip: '127.0.0.1',
   urlRespuesta: 'http://localhost:3001/suscripcion',
+  coberturaHasta: null,
 };
 
-function armar(estadoPasarela: 'APROBADO' | 'RECHAZADO' | 'DESCONOCIDO' = 'APROBADO') {
+function armar(
+  estadoPasarela: 'APROBADO' | 'RECHAZADO' | 'DESCONOCIDO' = 'APROBADO',
+  modoPrueba = true,
+) {
   const periodoCreate = vi.fn();
   const tallerUpdate = vi.fn();
   const cobroCreate = vi.fn();
@@ -79,8 +90,7 @@ function armar(estadoPasarela: 'APROBADO' | 'RECHAZADO' | 'DESCONOCIDO' = 'APROB
     perfilCobro: { upsert: perfilUpsert },
     periodoPagado: { create: periodoCreate, findFirst: vi.fn().mockResolvedValue(null) },
     taller: {
-      update: tallerUpdate,
-      updateMany: vi.fn(),
+      updateMany: tallerUpdate,
       findUniqueOrThrow: vi.fn().mockResolvedValue({
         plan: 'TALLER',
         pruebaHasta: null,
@@ -89,7 +99,12 @@ function armar(estadoPasarela: 'APROBADO' | 'RECHAZADO' | 'DESCONOCIDO' = 'APROB
     },
   };
   const prisma = {
-    cobro: { findFirst: cobroFindFirst },
+    cobro: {
+      // Sin factura es la búsqueda de un pago anterior por conciliar: aquí no hay.
+      findFirst: vi.fn(({ where }: { where: { bill?: string } }) =>
+        where.bill ? cobroFindFirst() : Promise.resolve(null),
+      ),
+    },
     taller: {
       findUniqueOrThrow: vi.fn().mockResolvedValue({
         id: 'taller-1',
@@ -106,10 +121,10 @@ function armar(estadoPasarela: 'APROBADO' | 'RECHAZADO' | 'DESCONOCIDO' = 'APROB
     ),
   };
   const pasarela: PasarelaPago = {
+    preparar: vi.fn(),
     crearCliente: vi
       .fn()
       .mockResolvedValue({ clienteId: 'pagosim-1', marca: 'visa', ultimosCuatro: '0326' }),
-    agregarTarjeta: vi.fn(),
     consultar: vi.fn(),
     cobrar: vi.fn(async (cobro) => ({
       estado: estadoPasarela,
@@ -127,7 +142,7 @@ function armar(estadoPasarela: 'APROBADO' | 'RECHAZADO' | 'DESCONOCIDO' = 'APROB
     huellaTelefono: (valor) => valor,
   };
   const reloj: Reloj = { ahora: () => AHORA };
-  const env = { NODE_ENV: 'test', PAYMENTS_PROVIDER: 'pagosim', PAGOSIM_TEST: true } as Env;
+  const env = { NODE_ENV: 'test', PAYMENTS_PROVIDER: 'pagosim', PAGOSIM_TEST: modoPrueba } as Env;
   return {
     caso: new CheckoutSuscripcion(prisma as never, cifrador, pasarela, reloj, env),
     prisma,
@@ -142,6 +157,15 @@ function armar(estadoPasarela: 'APROBADO' | 'RECHAZADO' | 'DESCONOCIDO' = 'APROB
 }
 
 describe('CheckoutSuscripcion', () => {
+  it('avisa que no hay conexión con PagoSim antes de que se envíe la tarjeta', async () => {
+    const { caso, pasarela } = armar();
+    await expect(caso.preparar('taller-1')).resolves.toBeUndefined();
+    vi.mocked(pasarela.preparar).mockRejectedValue(
+      new ErrorPasarela('PagoSim no respondió (EAI_AGAIN)', false),
+    );
+    await expect(caso.preparar('taller-1')).rejects.toMatchObject({ status: 503 });
+  });
+
   it('crea el perfil y cobra el precio del plan, activa el taller y aplica un periodo', async () => {
     const contexto = armar();
     const resultado = await contexto.caso.ejecutar(entrada);
@@ -149,13 +173,22 @@ describe('CheckoutSuscripcion', () => {
     expect(resultado).toMatchObject({ estado: 'APROBADO', plan: 'TALLER', valorCop: 119_000 });
     expect(contexto.pasarela.crearCliente).toHaveBeenCalledWith({
       tokenTarjeta: 'token-seguro',
-      nombre: 'Ana Paz',
+      nombre: 'Ana',
+      apellido: 'Paz',
       email: 'ana@example.com',
+      contacto: entrada.contacto,
     });
     expect(contexto.pasarela.cobrar).toHaveBeenCalledWith(
       expect.objectContaining({
         valorCop: 119_000,
         documento: '12345678',
+        contacto: {
+          direccion: 'Calle 10 # 5-20',
+          departamento: 'Antioquia',
+          ciudad: 'Medellín',
+          celular: '3001234567',
+          telefono: null,
+        },
         clienteId: 'pagosim-1',
       }),
     );
@@ -169,7 +202,7 @@ describe('CheckoutSuscripcion', () => {
     );
     expect(contexto.periodoCreate).toHaveBeenCalledOnce();
     expect(contexto.tallerUpdate).toHaveBeenCalledWith({
-      where: { id: 'taller-1' },
+      where: { id: 'taller-1', estado: { not: 'SUSPENDIDO' } },
       data: { estado: 'ACTIVO' },
     });
   });
@@ -187,6 +220,18 @@ describe('CheckoutSuscripcion', () => {
         data: expect.objectContaining({ estado: 'RECHAZADO' }),
       }),
     );
+  });
+
+  it('un pago de prueba aprobado en producción queda fallido: no activa ni bloquea otro pago', async () => {
+    const contexto = armar('APROBADO', false);
+    await expect(contexto.caso.ejecutar(entrada)).rejects.toThrow(/modo pruebas/);
+
+    expect(contexto.tx.cobro.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ estado: 'FALLIDO', aplicadoEn: null }),
+      }),
+    );
+    expect(contexto.periodoCreate).not.toHaveBeenCalled();
   });
 
   it('devuelve la factura cuando el cobro queda pendiente de confirmación', async () => {
@@ -232,7 +277,7 @@ describe('CheckoutSuscripcion', () => {
     expect(resultado.estado).toBe('APROBADO');
     expect(contexto.periodoCreate).toHaveBeenCalledOnce();
     expect(contexto.tallerUpdate).toHaveBeenCalledWith({
-      where: { id: 'taller-1' },
+      where: { id: 'taller-1', estado: { not: 'SUSPENDIDO' } },
       data: { estado: 'ACTIVO' },
     });
   });

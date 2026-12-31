@@ -107,6 +107,17 @@ function avisoMantenimiento(payload: Readonly<Record<string, unknown>>, c: Conte
         botones: [BOTON_RESERVAR],
       };
     }
+    case 'REGRESO': {
+      const dias = Number(payload['dias']);
+      const cuando =
+        dias <= 0
+          ? 'ya le toca volver al taller'
+          : dias === 1
+            ? 'le toca volver al taller mañana'
+            : `le toca volver al taller en unos ${dias} días`;
+      const aviso = armarAviso('mantenimiento', c, { cambio: `${cuando}: ${detalle}` });
+      return { ...aviso, botones: [BOTON_RESERVAR] };
+    }
     default: {
       const dias = Number(payload['dias']);
       const cambio =
@@ -149,14 +160,17 @@ export function mensajePara(
       };
       if (payload['anticipoRecalculado'] === true)
         return armarAviso('anticipoRecalculado', c, datos);
-      const nota =
-        payload['procedencia'] === 'TRAIDO_POR_CLIENTE' ? ` ${GARANTIA_INSTALACION}` : '';
+      const delCliente = payload['procedencia'] === 'TRAIDO_POR_CLIENTE';
+      const nota = delCliente ? ` La pieza la traes tú. ${GARANTIA_INSTALACION}` : '';
       const marca = marcaDeRepuesto(datos.repuesto, Number(payload['total']));
       const id = texto(payload['propuestaId']);
       return {
         ...armarAviso('repuestoPropuesto', c, datos, nota),
         botones: [
-          { texto: 'Aprobar', accion: accionSobre(ACCION.VER_REPUESTO, id, marca) },
+          {
+            texto: delCliente ? 'Confirmar' : 'Aprobar',
+            accion: accionSobre(ACCION.VER_REPUESTO, id, marca),
+          },
           { texto: 'Rechazar', accion: accionSobre(ACCION.PREGUNTAR_RECHAZO, id, marca) },
         ],
       };
@@ -176,7 +190,8 @@ export function mensajePara(
       const garantia = c.garantiaInstalacion
         ? `\n\nPara las piezas que trajiste. ${GARANTIA_INSTALACION}`
         : '';
-      return armarAviso('vehiculoEntregado', c, {}, repuestos + garantia);
+      const aviso = armarAviso('vehiculoEntregado', c, {}, repuestos + garantia);
+      return { ...aviso, ruta: `${aviso.ruta}#recibo` };
     }
     case 'mantenimiento.aviso_programado':
       return avisoMantenimiento(payload, c);

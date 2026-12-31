@@ -7,8 +7,15 @@ export function ResumenPlan({ config }: { config: Configuracion }) {
     (!config.periodoPagadoHasta || config.pruebaHasta > config.periodoPagadoHasta);
   return (
     <div className="grid gap-3 rounded-lg border border-border bg-card p-4 text-sm md:p-5">
+      <p>
+        Suscripción del taller <strong>{config.taller.nombre}</strong>{' '}
+        <span className="text-muted-foreground">({window.location.host})</span>
+      </p>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-heading text-lg font-semibold">Plan {config.planActualNombre}</span>
+        <span className="font-heading text-lg font-semibold">
+          Plan {config.planActualNombre}
+          {config.personalizado && ' personalizado'}
+        </span>
         <strong className="text-lg">
           {config.exentoCobro ? 'Gratis' : `${pesos(config.valorCop)} / mes`}
         </strong>
@@ -28,7 +35,10 @@ export function ResumenPlan({ config }: { config: Configuracion }) {
       )}
       {enPrueba && !config.exentoCobro && (
         <p>
-          Prueba gratis hasta <strong>{fechaLarga(config.pruebaHasta)}</strong>.
+          {new Date(config.pruebaHasta!) > new Date()
+            ? 'Prueba gratis hasta'
+            : 'La prueba gratis terminó el'}{' '}
+          <strong>{fechaLarga(config.pruebaHasta)}</strong>.
         </p>
       )}
       {config.periodoPagadoDesde && config.periodoPagadoHasta && (

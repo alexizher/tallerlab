@@ -133,10 +133,17 @@ describe('Panel de plataforma (integración)', () => {
       .expect(200);
     expect(detalle).toMatchObject({
       taller: { slug: b.slug, estado: 'ACTIVO', ultimoPago: ahora.toISOString() },
-      cobros: [{ bill: cobro.bill, valorCop: cobro.valorCop }],
-      avisos: [{ tipo: 'PRUEBA_1_DIA', enviadoEn: ahora.toISOString() }],
     });
-    expect(detalle.cobros[0]).not.toHaveProperty('refPagoSim');
+    const historial = `${ruta}/talleres/${b.tallerId}/historial`;
+    const { body: cobros } = await http()
+      .get(`${historial}/cobros`)
+      .set('Authorization', token)
+      .expect(200);
+    expect(cobros).toMatchObject({
+      total: 1,
+      filas: [{ bill: cobro.bill, valorCop: cobro.valorCop }],
+    });
+    expect(cobros.filas[0]).not.toHaveProperty('refPagoSim');
     expect(
       await prisma.auditoria.count({
         where: { usuarioId: operadora.id, accion: 'LOGIN_PLATAFORMA' },
@@ -245,5 +252,94 @@ describe('Panel de plataforma (integración)', () => {
       );
     await prisma.usuario.update({ where: { id: operadora.id }, data: { superadmin: false } });
     await http().get(`${ruta}/talleres`).set('Authorization', token).expect(401);
+  });
+
+  describe('sesión que sobrevive a una recarga', () => {
+    const password = 'Acceso-de-prueba-2026';
+    const email = 'recarga@panel.tallerlab.test';
+    let id: string;
+
+    beforeEach(async () => {
+      const datos = { activo: true, superadmin: true, hashPassword: await hash(password) };
+      const cuenta = await prisma.usuario.upsert({
+        where: { email },
+        create: { email, ...datos },
+        update: datos,
+      });
+      id = cuenta.id;
+    });
+
+    // Una dirección por ingreso: el límite de intentos cuenta por IP.
+    let ingresos = 0;
+    async function entrar() {
+      const respuesta = await http()
+        .post(`${ruta}/sesion`)
+        .set('X-Forwarded-For', `10.0.9.${++ingresos}`)
+        .send({ email, password })
+        .expect(200);
+      const galleta = String(respuesta.headers['set-cookie']?.[0]);
+      return { galleta, cookie: galleta.split(';')[0]!, cuerpo: respuesta.body };
+    }
+    const renovar = (cookie: string) => http().post(`${ruta}/sesion/renovar`).set('Cookie', cookie);
+
+    it('la cookie da un acceso nuevo, y solo la lee el servidor', async () => {
+      const { galleta, cookie, cuerpo } = await entrar();
+
+      expect(galleta).toMatch(/HttpOnly/);
+      expect(galleta).toMatch(/SameSite=Strict/);
+      expect(galleta).toMatch(/Max-Age=43200/);
+      expect(Object.keys(cuerpo).sort()).toEqual(['accessToken', 'rol']);
+
+      const { body } = await renovar(cookie).expect(200);
+      await http()
+        .get(`${ruta}/talleres`)
+        .set('Authorization', `Bearer ${body.accessToken}`)
+        .expect(200);
+    });
+
+    it('la cookie no sirve como acceso ni el acceso como cookie', async () => {
+      const { cookie, cuerpo } = await entrar();
+      const [nombre, recuerdo] = cookie.split('=');
+
+      await http().get(`${ruta}/talleres`).set('Authorization', `Bearer ${recuerdo}`).expect(401);
+      await renovar(`${nombre}=${cuerpo.accessToken}`).expect(401);
+      await http().post(`${ruta}/sesion/renovar`).expect(401);
+    });
+
+    it.each([
+      ['cambia la contraseña', async () => ({ hashPassword: await hash('Otra-clave-2026') })],
+      ['se desactiva la cuenta', async () => ({ activo: false })],
+      ['deja de ser superadministración', async () => ({ superadmin: false })],
+    ])('no renueva si %s, y borra la cookie', async (_caso, cambio) => {
+      const { cookie } = await entrar();
+      await prisma.usuario.update({ where: { id }, data: await cambio() });
+
+      const { headers } = await renovar(cookie).expect(401);
+
+      expect(String(headers['set-cookie'])).toMatch(/Expires=Thu, 01 Jan 1970/);
+    });
+
+    it('salir cierra la sesión en el servidor: una copia de la cookie ya no sirve', async () => {
+      const { cookie } = await entrar();
+      const otra = await entrar();
+
+      const { headers } = await http()
+        .post(`${ruta}/sesion/salir`)
+        .set('Cookie', cookie)
+        .expect(204);
+
+      expect(String(headers['set-cookie'])).toMatch(/Expires=Thu, 01 Jan 1970/);
+      await renovar(cookie).expect(401);
+      await renovar(otra.cookie).expect(200);
+    });
+
+    it('no renueva una sesión vencida', async () => {
+      const { cookie } = await entrar();
+      await prisma.sesionPlataforma.updateMany({
+        where: { usuarioId: id },
+        data: { expiraEn: ahora },
+      });
+      await renovar(cookie).expect(401);
+    });
   });
 });

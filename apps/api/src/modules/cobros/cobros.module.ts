@@ -21,6 +21,7 @@ import {
   urlSuscripcionDe,
 } from './domain/avisos-suscripcion.js';
 import { PrismaAvisosSuscripcion } from './infrastructure/prisma-avisos-suscripcion.js';
+import { EnviarRecordatorios } from './infrastructure/enviar-recordatorios.js';
 import { ProcesarRenovacion } from './infrastructure/procesar-renovacion.js';
 
 @Module({
@@ -30,6 +31,7 @@ import { ProcesarRenovacion } from './infrastructure/procesar-renovacion.js';
     { provide: SERVICIO_CHECKOUT_SUSCRIPCION, useClass: CheckoutSuscripcion },
     ProcesarRenovacion,
     EnviarAvisosPago,
+    EnviarRecordatorios,
     EnviarAvisoSuscripcion,
     { provide: AVISOS_SUSCRIPCION_REPOSITORIO, useClass: PrismaAvisosSuscripcion },
     {

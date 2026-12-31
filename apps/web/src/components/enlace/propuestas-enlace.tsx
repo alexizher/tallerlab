@@ -1,5 +1,6 @@
 'use client';
 
+import { textoAprobada, textoAprobar } from '@/components/propuestas/textos-decision';
 import { ProcedenciaPieza } from '@/components/propuestas/procedencia-pieza';
 
 import { type PropuestaEnEnlace, propuestaEnEnlace } from '@tallerlab/contracts';
@@ -143,7 +144,7 @@ export function PropuestasEnlace({ token, version, alDecidir }: Props) {
                     disabled={decidiendo !== null}
                     onClick={() => void decidir(p.id, true)}
                   >
-                    {decidiendo === p.id ? 'Guardando…' : `Aprobar ${valor}`}
+                    {decidiendo === p.id ? 'Guardando…' : textoAprobar(p)}
                   </Button>
                   <Button
                     size="lg"
@@ -161,7 +162,7 @@ export function PropuestasEnlace({ token, version, alDecidir }: Props) {
                     p.estado === 'APROBADA' && 'text-estado-listo',
                   )}
                 >
-                  {ETIQUETA[p.estado]}
+                  {p.estado === 'APROBADA' ? textoAprobada(p) : ETIQUETA[p.estado]}
                 </p>
               )}
             </li>

@@ -78,7 +78,7 @@ export function SubirComprobante({ tieneComprobante, subiendo, progreso, ayuda, 
         setArrastrando(false);
         recibir(evento.dataTransfer.files);
       }}
-      className={`flex flex-col gap-3 rounded-xl border border-dashed p-4 ${arrastrando ? 'border-primary bg-acento' : 'border-border bg-card'}`}
+      className={`flex flex-col gap-3 rounded-xl border border-dashed p-4 ${arrastrando ? 'border-primary bg-accent' : 'border-border bg-card'}`}
     >
       <div>
         <h3 className="font-medium">

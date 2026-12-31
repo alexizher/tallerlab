@@ -13,7 +13,8 @@ import { avisosDePago, VENTANA_AVISOS_MS } from '../domain/avisos-pago.js';
 import { correoDePago } from '../domain/correos-cobros.js';
 import { tieneGratuidad } from '../../../shared/domain/estado-taller.js';
 
-const ESTADOS_SIN_RESOLVER: readonly string[] = ['PENDIENTE', 'RECHAZADO', 'FALLIDO'];
+/** Pasado este tiempo, un aviso que no salió queda para la revisión general. */
+const RECIEN_APROBADO_MS = 15 * 60_000;
 
 /**
  * Revisa también fuera del horario de renovación. Las marcas son independientes por canal.
@@ -32,25 +33,67 @@ export class EnviarAvisosPago {
     @Inject(URL_SUSCRIPCION) private readonly url: UrlSuscripcion,
   ) {}
 
+  /** Talleres con un pago recién aprobado: su aviso no espera a la revisión general. */
+  async talleresPorAvisar(ahora: Date): Promise<string[]> {
+    const cobros = await this.prisma.cobro.findMany({
+      where: {
+        estado: 'APROBADO',
+        aplicadoEn: { gte: new Date(ahora.getTime() - RECIEN_APROBADO_MS) },
+        avisos: { none: { tipo: 'APROBADO', canal: 'TALLER' } },
+      },
+      distinct: ['tallerId'],
+      select: { tallerId: true },
+    });
+    return cobros.map((cobro) => cobro.tallerId);
+  }
+
+  private async esPrimerPago(cobro: {
+    id: string;
+    tallerId: string;
+    aplicadoEn: Date | null;
+  }): Promise<boolean> {
+    if (!cobro.aplicadoEn) return false;
+    const anterior = await this.prisma.cobro.findFirst({
+      where: {
+        tallerId: cobro.tallerId,
+        id: { not: cobro.id },
+        estado: 'APROBADO',
+        aplicadoEn: { lte: cobro.aplicadoEn },
+      },
+      select: { id: true },
+    });
+    return anterior === null;
+  }
+
   async ejecutar(tallerId: string, ahora: Date): Promise<void> {
     const taller = await this.talleres.taller(tallerId);
     if (!taller || tieneGratuidad(taller, ahora) || taller.estado === 'SUSPENDIDO') return;
+    const desde = new Date(ahora.getTime() - VENTANA_AVISOS_MS);
     const cobros = await this.prisma.cobro.findMany({
       where: {
         tallerId,
-        creadoEn: { gte: new Date(ahora.getTime() - VENTANA_AVISOS_MS) },
-        estado: { in: ['PENDIENTE', 'RECHAZADO', 'FALLIDO'] },
+        OR: [
+          { estado: { not: 'APROBADO' }, creadoEn: { gte: desde } },
+          // Un pago pendiente puede aprobarse muchos días después de crearse.
+          { estado: 'APROBADO', aplicadoEn: { gte: desde } },
+        ],
       },
       orderBy: { creadoEn: 'asc' },
-      include: { avisos: { select: { tipo: true, canal: true } } },
+      include: {
+        avisos: { select: { tipo: true, canal: true } },
+        periodo: { select: { fin: true } },
+      },
     });
     for (const cobro of cobros) {
       // Un pago posterior puede haber resuelto la cobertura de un intento anterior.
-      const cubierto = await this.prisma.periodoPagado.findFirst({
-        where: { tallerId, inicio: { lte: cobro.periodoInicio }, fin: { gte: cobro.periodoFin } },
-        select: { id: true },
-      });
+      const cubierto =
+        cobro.estado !== 'APROBADO' &&
+        (await this.prisma.periodoPagado.findFirst({
+          where: { tallerId, inicio: { lte: cobro.periodoInicio }, fin: { gte: cobro.periodoFin } },
+          select: { id: true },
+        }));
       if (cubierto) continue;
+      const primerPago = cobro.estado === 'APROBADO' && (await this.esPrimerPago(cobro));
       for (const canal of ['TALLER', 'PLATAFORMA', 'TELEGRAM'] as const) {
         if (canal === 'TELEGRAM' && !this.env.TELEGRAM_BOT_TOKEN) continue;
         const enviados = cobro.avisos
@@ -77,6 +120,9 @@ export class EnviarAvisosPago {
               bill: cobro.bill,
               enlace: this.url(taller.slug),
               razon: cobro.razon,
+              // El periodo aplicado puede correrse respecto al que se pidió pagar.
+              activaHasta: cobro.periodo?.fin ?? null,
+              primerPago,
               proximoReintento:
                 cobro.proximoReintento && cobro.proximoReintento > ahora
                   ? cobro.proximoReintento
@@ -85,12 +131,12 @@ export class EnviarAvisosPago {
             canal === 'PLATAFORMA',
           );
           const agregado = await this.prisma.$transaction(async (tx) => {
-            // Un webhook pudo resolver el cobro mientras se recorría el bucle.
+            // Si un webhook cambió el cobro durante el bucle, la próxima revisión avisa lo nuevo.
             const actual = await tx.cobro.findUnique({
               where: { id: cobro.id },
               select: { estado: true },
             });
-            if (!actual || !ESTADOS_SIN_RESOLVER.includes(actual.estado)) return 'RESUELTO';
+            if (actual?.estado !== cobro.estado) return 'CAMBIO';
             const { count } = await tx.avisoCobro.createMany({
               data: [{ cobroId: cobro.id, tipo, canal }],
               skipDuplicates: true,
@@ -100,10 +146,10 @@ export class EnviarAvisosPago {
               await encolarTelegramCobros(tx, tallerId, cobro.id, contenido);
             return 'AGREGADO';
           });
-          if (agregado === 'RESUELTO') break;
+          if (agregado === 'CAMBIO') break;
           if (agregado !== 'AGREGADO' || canal === 'TELEGRAM' || !para) continue;
           try {
-            await this.correo.enviar({ para, ...contenido });
+            await this.correo.enviar({ para, ...contenido, claveUnica: marca });
           } catch (error) {
             await this.prisma.avisoCobro.deleteMany({ where: { cobroId: cobro.id, tipo, canal } });
             this.logger.error(

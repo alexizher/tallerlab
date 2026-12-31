@@ -12,6 +12,14 @@ export const PROCEDENCIA_REPUESTO: Record<ProcedenciaRepuesto, string> = {
 export const GARANTIA_INSTALACION =
   'La garantía del taller cubre únicamente la instalación. La pieza queda sin cobertura del taller.';
 
+/** El cliente ofreció traer la pieza y el taller todavía no la tiene. */
+export function faltaPiezaDelCliente(pieza: {
+  procedencia?: ProcedenciaRepuesto | null | undefined;
+  piezaEntregadaEn?: string | Date | null | undefined;
+}): boolean {
+  return pieza.procedencia === 'TRAIDO_POR_CLIENTE' && !pieza.piezaEntregadaEn;
+}
+
 export function procedenciaDe(datos: {
   procedencia?: ProcedenciaRepuesto | null | undefined;
   repuestoId?: string | null | undefined;

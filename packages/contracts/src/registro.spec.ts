@@ -67,6 +67,22 @@ describe('eventoWeb', () => {
     });
   });
 
+  it('un rechazo de tarjeta guarda el motivo sin ningún dígito ni el correo', () => {
+    const evento = eventoWeb.parse({
+      tipo: 'tarjeta-rechazada',
+      visita,
+      pagina: '/taller/suscripcion',
+      motivo: 'Error general 4111/1111 05/31 cvc 123 ana@correo.example',
+      tarjeta: '4111111111111111',
+    });
+    expect(evento).toEqual({
+      tipo: 'tarjeta-rechazada',
+      visita,
+      pagina: '/taller/suscripcion',
+      motivo: 'Error general ####/#### ##/## cvc ### [correo]',
+    });
+  });
+
   it('rechaza una visita inventada', () => {
     expect(eventoWeb.safeParse({ tipo: 'pagina', visita: 'ana', pagina: '/' }).success).toBe(false);
   });

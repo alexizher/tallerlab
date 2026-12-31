@@ -2,7 +2,7 @@ import { hash } from '@node-rs/argon2';
 import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import type { ModeloMoto, ModelosPanel } from '@tallerlab/contracts';
+import type { ModeloSugerido, ModelosPanel } from '@tallerlab/contracts';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
@@ -12,6 +12,8 @@ import { conTaller, crearTallerDePrueba, type TallerDePrueba } from './apoyo/tal
 const ruta = '/plataforma/admin/modelos';
 const MARCA = 'Marcaprueba';
 const CLAVE = 'Acceso-de-prueba-2026';
+/** Lo que aprueba la plataforma no viene de los datos abiertos: sin conteo ni otros motores. */
+const SIN_CONTEO = { otrosCilindrajes: [], frecuencia: 0 };
 const OPERADORA = 'operadora@modelos.tallerlab.test';
 
 describe('Modelos en el panel de plataforma (integración)', () => {
@@ -61,7 +63,7 @@ describe('Modelos en el panel de plataforma (integración)', () => {
           .get('/motos/modelos')
           .set('Authorization', t.admin.token)
           .expect(200)
-      ).body as ModeloMoto[]
+      ).body as ModeloSugerido[]
     ).filter((m) => m.marca === MARCA);
 
   beforeAll(async () => {
@@ -148,7 +150,7 @@ describe('Modelos en el panel de plataforma (integración)', () => {
     await enviar({ ...electrico, cilindraje: 1598 }).expect(400);
     await enviar(electrico).expect(201);
     expect(await pendientes()).toEqual([]);
-    expect(await sugeridos(b)).toEqual([electrico]);
+    expect(await sugeridos(b)).toEqual([{ ...electrico, ...SIN_CONTEO }]);
   });
 
   it('al aprobar un pendiente corregido sale de la lista y se sugiere en los demás talleres', async () => {
@@ -168,7 +170,7 @@ describe('Modelos en el panel de plataforma (integración)', () => {
     }).expect(201);
 
     expect(await pendientes()).toEqual([]);
-    expect(await sugeridos(b)).toEqual([corregido]);
+    expect(await sugeridos(b)).toEqual([{ ...corregido, ...SIN_CONTEO }]);
     const registro = await prisma.auditoria.findFirst({
       where: { accion: 'PLATAFORMA_AGREGAR_MODELO' },
       orderBy: { creadoEn: 'desc' },
@@ -188,7 +190,7 @@ describe('Modelos en el panel de plataforma (integración)', () => {
     }).expect(201);
 
     expect(await pendientes()).toEqual([]);
-    expect(await sugeridos(b)).toEqual([symbol]);
+    expect(await sugeridos(b)).toEqual([{ ...symbol, ...SIN_CONTEO }]);
   });
 
   it('un pendiente descartado no vuelve ni se sugiere a otros; quien lo escribió lo conserva', async () => {
@@ -212,7 +214,7 @@ describe('Modelos en el panel de plataforma (integración)', () => {
 
     const nuevo = { ...symbol, modelo: 'Symbol 1.6', motor: null, cilindraje: 1598 };
     await http().put(`${ruta}/${id}`).set('Authorization', token).send(nuevo).expect(200);
-    expect(await sugeridos(b)).toEqual([nuevo]);
+    expect(await sugeridos(b)).toEqual([{ ...nuevo, ...SIN_CONTEO }]);
     expect(await pendientes()).toEqual([]);
 
     await http().delete(`${ruta}/${id}`).set('Authorization', token).expect(200);

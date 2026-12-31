@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { z } from 'zod';
+import { CampoReferencia, errorReferencia } from '@/components/pago/campo-referencia';
 import { Button } from '@/components/ui/button';
 import { abrirComprobante } from '@/lib/abrir-comprobante';
 import { ErrorApi } from '@/lib/api';
@@ -24,8 +25,9 @@ function usaClave(accion: Accion): boolean {
   return accion === 'confirmar' || accion === 'rechazar-comprobante';
 }
 
-function cuerpoDe(accion: Accion, comprobanteKey: string | null) {
-  return accion === 'confirmar' ? { metodo: 'BREB', comprobanteKey } : { comprobanteKey };
+function cuerpoDe(accion: Accion, comprobanteKey: string | null, referencia: string) {
+  if (accion !== 'confirmar') return { comprobanteKey };
+  return { metodo: 'BREB', comprobanteKey, ...(referencia ? { referencia } : {}) };
 }
 
 interface Props {
@@ -42,6 +44,7 @@ interface Props {
 export function AnticipoMostrador({ propuestaId, tieneComprobante, alCambiar }: Props) {
   const { api, archivoConCabeceras } = useSesion();
   const [claveRevisada, setClaveRevisada] = useState<string | null>(null);
+  const [referencia, setReferencia] = useState('');
   const [enCurso, setEnCurso] = useState<Accion | 'ver' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [porConfirmar, setPorConfirmar] = useState<Accion | null>(null);
@@ -79,14 +82,18 @@ export function AnticipoMostrador({ propuestaId, tieneComprobante, alCambiar }: 
       await api(`/propuestas/${propuestaId}/anticipo/${accion}`, z.null(), {
         metodo: 'POST',
         ...(accion === 'confirmar' || accion === 'rechazar-comprobante'
-          ? { cuerpo: cuerpoDe(accion, claveRevisada) }
+          ? { cuerpo: cuerpoDe(accion, claveRevisada, referencia.trim()) }
           : {}),
       });
       setClaveRevisada(null);
+      setReferencia('');
       alCambiar();
     } catch (e) {
       // Si el comprobante cambió, hay que abrir el nuevo antes de confirmar.
-      if (usaClave(accion)) setClaveRevisada(null);
+      if (usaClave(accion)) {
+        setClaveRevisada(null);
+        setReferencia('');
+      }
       setError(
         usaClave(accion) && e instanceof ErrorApi && e.status === 409
           ? COMPROBANTE_CAMBIO
@@ -107,13 +114,17 @@ export function AnticipoMostrador({ propuestaId, tieneComprobante, alCambiar }: 
           ? 'El cliente subió el comprobante del anticipo. Ábrelo y revisa en el banco que llegó.'
           : 'El cliente todavía no sube el comprobante del anticipo.'}
       </p>
+      {claveRevisada && <CampoReferencia valor={referencia} alCambiar={setReferencia} />}
       <div className="flex flex-wrap gap-2">
         {tieneComprobante && (
           <>
             <Button variant="outline" disabled={ocupado} onClick={() => void verComprobante()}>
               Ver comprobante
             </Button>
-            <Button disabled={ocupado || !claveRevisada} onClick={() => void ejecutar('confirmar')}>
+            <Button
+              disabled={ocupado || !claveRevisada || errorReferencia(referencia) !== null}
+              onClick={() => void ejecutar('confirmar')}
+            >
               {enCurso === 'confirmar' ? 'Guardando…' : 'Confirmar pago'}
             </Button>
             <Button

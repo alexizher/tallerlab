@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { htmlDeTexto } from '../domain/correo-html.js';
 import type { Env } from './config/env.js';
 import { CorreoHttp } from './correo.js';
 
@@ -38,6 +39,7 @@ describe('CorreoHttp', () => {
     const env = {
       CORREO_API_KEY: 're_x',
       CORREO_REMITENTE: 'Taller <t@taller-ejemplo.example>',
+      APP_URL: 'https://tallerlab.example',
     } as Env;
 
     await new CorreoHttp(env).enviar(mensaje);
@@ -52,12 +54,25 @@ describe('CorreoHttp', () => {
           to: 'ana@correo.example',
           subject: 'Hola',
           text: 'Texto',
+          html: htmlDeTexto('Hola', 'Texto', env.APP_URL),
         }),
       }),
     );
   });
 
-  it('falla si el servicio responde error', async () => {
+  it('manda la clave que evita copias y deja el asunto en una línea', async () => {
+    const fetchMock = vi.fn(async (_url: string, _peticion: RequestInit) => new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    const env = { CORREO_API_KEY: 're_x', APP_URL: 'https://tallerlab.example' } as Env;
+
+    await new CorreoHttp(env).enviar({ ...mensaje, asunto: 'Uno\nDos', claveUnica: 'COBRO:1' });
+
+    const peticion = fetchMock.mock.calls[0]?.[1];
+    expect(peticion?.headers).toMatchObject({ 'Idempotency-Key': 'COBRO:1' });
+    expect(JSON.parse(String(peticion?.body))).toMatchObject({ subject: 'Uno Dos' });
+  });
+
+  it('falla si el servicio de correo responde error', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('{}', { status: 422 })),

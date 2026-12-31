@@ -85,9 +85,14 @@ export function ImportarInventario({ alGuardar }: { readonly alGuardar: () => vo
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl bg-card p-5">
+    <section
+      aria-labelledby="titulo-importar"
+      className="flex flex-col gap-4 rounded-xl bg-card p-5"
+    >
       <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-xl font-semibold">Cargar inventario desde Excel</h2>
+        <h2 id="titulo-importar" className="font-heading text-xl font-semibold">
+          Cargar inventario desde Excel
+        </h2>
         <p className="text-sm text-muted-foreground">
           Descarga la plantilla, llénala en Excel y guárdala como <strong>CSV</strong> (Archivo,
           Guardar como, &quot;CSV UTF-8&quot;). Antes de guardar te mostramos qué va a cambiar.
@@ -120,7 +125,7 @@ export function ImportarInventario({ alGuardar }: { readonly alGuardar: () => vo
           <Download aria-hidden className="size-4" />
           Descargar plantilla
         </Button>
-        <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground has-[:focus-visible]:outline-2">
+        <label className="inline-flex h-11 cursor-pointer md:h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground has-[:focus-visible]:outline-2">
           <Upload aria-hidden className="size-4" />
           {ocupado ? 'Revisando…' : 'Subir archivo'}
           <input

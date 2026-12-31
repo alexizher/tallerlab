@@ -1,149 +1,186 @@
 'use client';
 
-import type { FichaTecnica } from '@tallerlab/contracts';
-import { esCambio, porGrupo, porKilometraje, textoFuente } from './agrupar';
+import { type FichaTecnica, idFicha } from '@tallerlab/contracts';
+import { CalendarCheck, Cog, Droplet, List, type LucideIcon, Wrench } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { porGrupo } from './agrupar';
+import { DatosEnRenglon, Origenes } from './dato-grande';
+import { DibujoLlantas } from './dibujo-llantas';
+import { GrupoALaMano } from './grupo-a-la-mano';
 import { KitDeArrastre } from './kit-de-arrastre';
+import { ListaTorques } from './lista-torques';
+import { MapaTorques } from './mapa-torques';
+import { RevisionPorKm } from './revision-por-km';
+import { torquesEnLaMoto } from './puntos-de-apriete';
+import type { VistaDeFicha } from './ubicacion';
+import { A_LA_MANO, esDeCorrea, origenesDeFicha } from './vista';
 
-type Fuente = FichaTecnica['datos'][number]['fuente'];
+const BOTONES: readonly { vista: VistaDeFicha; nombre: string; Icono: LucideIcon }[] = [
+  { vista: 'mano', nombre: 'A la mano', Icono: Droplet },
+  { vista: 'torques', nombre: 'Torques', Icono: Wrench },
+  { vista: 'revision', nombre: 'Revisión', Icono: CalendarCheck },
+  { vista: 'kit', nombre: 'Kit', Icono: Cog },
+  { vista: 'mas', nombre: 'Más', Icono: List },
+];
 
-function Fuente({ fuente, nota }: { readonly fuente: Fuente; readonly nota?: string }) {
+/** Botones para pasar de una parte a otra: abajo en celular y tablet, arriba en computador. */
+function Botones({
+  botones,
+  activa,
+  alElegir,
+  className,
+  classBoton,
+}: {
+  readonly botones: typeof BOTONES;
+  readonly activa: VistaDeFicha;
+  readonly alElegir: (vista: VistaDeFicha) => void;
+  readonly className: string;
+  readonly classBoton: string;
+}) {
   return (
-    <span className="block text-xs text-muted-foreground">
-      {'url' in fuente ? (
-        <a href={fuente.url} target="_blank" rel="noreferrer" className="underline">
-          {textoFuente(fuente)}
-        </a>
-      ) : (
-        textoFuente(fuente)
-      )}
-      {nota && <> · {nota}</>}
-    </span>
+    <nav aria-label="Partes de la ficha" className={cn('flex gap-1', className)}>
+      {botones.map(({ vista, nombre, Icono }) => (
+        <button
+          key={vista}
+          type="button"
+          aria-pressed={activa === vista}
+          onClick={() => alElegir(vista)}
+          className={cn(
+            'flex min-w-0 flex-1 items-center justify-center rounded-lg font-medium',
+            classBoton,
+          )}
+        >
+          <Icono aria-hidden className="size-6" />
+          {nombre}
+        </button>
+      ))}
+    </nav>
   );
 }
 
-type Tarea = FichaTecnica['mantenimiento'][number];
-
-function ListaTareas({ titulo, tareas }: { readonly titulo?: string; readonly tareas: Tarea[] }) {
-  return (
-    <>
-      {titulo && <p className="mt-1 text-sm font-semibold">{titulo}</p>}
-      <ul className="list-disc pl-5 text-sm">
-        {tareas.map((t) => (
-          <li key={t.tarea}>
-            {t.tarea}
-            <Fuente fuente={t.fuente} nota={t.nota} />
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-/** Lo que más se pregunta en el taller, arriba y grande. */
-const A_LA_MANO = ['Aceite de motor', 'Bujía', 'Válvulas', 'Llantas'];
-
-export function VistaFicha({ ficha }: { readonly ficha: FichaTecnica }) {
+export function VistaFicha({
+  ficha,
+  vista: pedida,
+  alCambiarVista,
+  km,
+  volver,
+}: {
+  readonly ficha: FichaTecnica;
+  readonly vista: VistaDeFicha;
+  readonly alCambiarVista: (vista: VistaDeFicha) => void;
+  /** Kilometraje con que entró la moto, si la ficha se abre desde su orden. */
+  readonly km?: number;
+  /** Enlace para salir de la ficha; comparte renglón con el nombre. */
+  readonly volver: ReactNode;
+}) {
   const grupos = porGrupo(ficha.datos);
-  const destacados = grupos.filter(([g]) => A_LA_MANO.includes(g));
+  const principales = grupos.filter(([g]) => A_LA_MANO.includes(g) && g !== 'Llantas');
+  const llantas = ficha.datos.filter((d) => d.grupo === 'Llantas');
   const resto = grupos.filter(([g]) => !A_LA_MANO.includes(g));
+  const origenes = origenesDeFicha(ficha);
+  const unicoManual = origenes.length === 1;
+  const puntos = torquesEnLaMoto(ficha);
+  const deCorrea = esDeCorrea(ficha);
+  // La dirección puede traer el kit de otra moto: sin esto, la pantalla quedaría vacía.
+  const vista = deCorrea && pedida === 'kit' ? 'mano' : pedida;
+  const botones = BOTONES.filter((b) => b.vista !== 'kit' || !deCorrea);
+  // En pantalla ancha "A la mano" está siempre a la izquierda; a la derecha va la parte escogida.
+  const alLado = vista === 'mano' ? 'revision' : vista;
+  const verParte = (parte: VistaDeFicha) =>
+    cn(
+      'flex min-w-0 flex-col gap-2.5',
+      vista !== parte && 'max-lg:hidden',
+      alLado !== parte && 'lg:hidden',
+    );
 
   return (
-    <article className="flex flex-col gap-4">
-      <header>
-        <h2 className="font-heading text-2xl font-semibold">
-          {ficha.marca} {ficha.modelo}
-        </h2>
-        {(ficha.variantes.length > 0 || ficha.anios) && (
-          <p className="text-sm text-muted-foreground">
-            {[ficha.variantes.join(', '), ficha.anios].filter(Boolean).join(' · ')}
-          </p>
-        )}
+    // Hasta tablet deja libre el alto de la barra de botones, para que no tape el último dato.
+    <article className="flex flex-col gap-4 max-lg:pb-24">
+      <header className="flex items-center gap-1 md:gap-3">
+        {volver}
+        <div>
+          <h1 className="font-heading text-3xl leading-none font-medium md:text-4xl">
+            {ficha.marca} {ficha.modelo}
+          </h1>
+          {(ficha.variantes.length > 0 || ficha.anios) && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {[ficha.variantes.join(', '), ficha.anios].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </div>
       </header>
 
-      {destacados.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {destacados.map(([grupo, datos]) => (
-            <section key={grupo} className="rounded-xl bg-card p-4">
-              <h3 className="mb-2 font-heading text-lg font-semibold">{grupo}</h3>
-              <dl className="flex flex-col gap-2">
-                {datos.map((d) => (
-                  <div key={d.nombre}>
-                    <dt className="text-sm text-muted-foreground">{d.nombre}</dt>
-                    <dd className="text-lg font-semibold">{d.valor}</dd>
-                    <Fuente fuente={d.fuente} nota={d.nota} />
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))}
-        </div>
-      )}
-
-      <KitDeArrastre ficha={ficha} />
-
-      {ficha.torques.length > 0 && (
-        <details className="rounded-xl bg-card p-4" open>
-          <summary className="cursor-pointer font-heading text-lg font-semibold">
-            Torques de apriete
-          </summary>
-          <table className="mt-2 w-full text-left text-sm">
-            <tbody>
-              {ficha.torques.map((t) => (
-                <tr key={t.pieza} className="border-t border-border align-top">
-                  <th scope="row" className="py-2 pr-3 font-normal">
-                    {t.pieza}
-                    <Fuente fuente={t.fuente} nota={t.nota} />
-                  </th>
-                  <td className="py-2 text-right text-base font-semibold whitespace-nowrap">
-                    {t.valor}
-                  </td>
-                </tr>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <section
+          aria-label="A la mano"
+          className={cn('flex min-w-0 flex-col gap-2.5', vista !== 'mano' && 'max-lg:hidden')}
+        >
+          <h2 className="sr-only">A la mano</h2>
+          {principales.length > 0 && (
+            <div className="divide-y rounded-xl bg-card">
+              {principales.map(([grupo, datos]) => (
+                <GrupoALaMano key={grupo} grupo={grupo} datos={datos} unicoManual={unicoManual} />
               ))}
-            </tbody>
-          </table>
-        </details>
-      )}
+            </div>
+          )}
+          <DibujoLlantas datos={llantas} scooter={deCorrea} unicoManual={unicoManual} />
+        </section>
 
-      {ficha.mantenimiento.length > 0 && (
-        <details className="rounded-xl bg-card p-4">
-          <summary className="cursor-pointer font-heading text-lg font-semibold">
-            Mantenimiento por kilometraje
-          </summary>
-          {porKilometraje(ficha.mantenimiento).map(([km, tareas]) => {
-            const cambios = tareas.filter((t) => esCambio(t.tarea));
-            const revisiones = tareas.filter((t) => !esCambio(t.tarea));
-            return (
-              <section key={km} className="mt-3 border-t border-border pt-3">
-                <h4 className="font-semibold">{km.toLocaleString('es-CO')} km</h4>
-                {cambios.length > 0 && <ListaTareas titulo="Se cambia" tareas={cambios} />}
-                {revisiones.length > 0 && (
-                  <details>
-                    <summary className="cursor-pointer text-sm text-muted-foreground">
-                      {revisiones.length} revisiones y ajustes
-                    </summary>
-                    <ListaTareas tareas={revisiones} />
-                  </details>
-                )}
-              </section>
-            );
-          })}
-        </details>
-      )}
+        <div className={cn('flex min-w-0 flex-col gap-3', vista === 'mano' && 'max-lg:hidden')}>
+          <Botones
+            botones={botones.filter((b) => b.vista !== 'mano')}
+            activa={alLado}
+            alElegir={alCambiarVista}
+            className="max-lg:hidden"
+            classBoton="min-h-14 gap-2 bg-card text-lg active:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          />
+          <section aria-label="Revisión por kilometraje" className={verParte('revision')}>
+            <h2 className="sr-only">Revisión por kilometraje</h2>
+            <RevisionPorKm
+              key={idFicha(ficha)}
+              mantenimiento={ficha.mantenimiento}
+              unicoManual={unicoManual}
+              {...(km !== undefined && { km })}
+            />
+          </section>
+          <section aria-label="Torques de apriete" className={verParte('torques')}>
+            <h2 className="sr-only">Torques de apriete</h2>
+            {puntos.length > 0 && (
+              <MapaTorques key={idFicha(ficha)} puntos={puntos} unicoManual={unicoManual} />
+            )}
+            <ListaTorques torques={ficha.torques} unicoManual={unicoManual} />
+          </section>
+          {!deCorrea && (
+            <div className={verParte('kit')}>
+              <KitDeArrastre key={idFicha(ficha)} ficha={ficha} />
+            </div>
+          )}
+          <section aria-label="Más datos" className={verParte('mas')}>
+            <h2 className="sr-only">Más datos</h2>
+            <div className="divide-y rounded-xl bg-card">
+              {resto.map(([grupo, datos]) => (
+                <section key={grupo} className="flex flex-col gap-1.5 px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h3 className="font-semibold">{grupo}</h3>
+                    <Origenes datos={datos} unicoManual={unicoManual} />
+                  </div>
+                  <DatosEnRenglon datos={datos} />
+                </section>
+              ))}
+            </div>
+            <p className="text-sm text-muted-foreground">Datos tomados de: {origenes.join(', ')}</p>
+          </section>
+        </div>
+      </div>
 
-      {resto.map(([grupo, datos]) => (
-        <details key={grupo} className="rounded-xl bg-card p-4">
-          <summary className="cursor-pointer font-heading text-lg font-semibold">{grupo}</summary>
-          <dl className="mt-2 grid gap-2 sm:grid-cols-2">
-            {datos.map((d) => (
-              <div key={d.nombre}>
-                <dt className="text-sm text-muted-foreground">{d.nombre}</dt>
-                <dd className="font-semibold">{d.valor}</dd>
-                <Fuente fuente={d.fuente} nota={d.nota} />
-              </div>
-            ))}
-          </dl>
-        </details>
-      ))}
+      <Botones
+        botones={botones}
+        activa={vista}
+        alElegir={alCambiarVista}
+        className="fixed inset-x-0 bottom-0 z-20 bg-grafito p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] md:left-56 lg:hidden"
+        classBoton="min-h-17 flex-col gap-1 text-sm text-sidebar-foreground active:bg-sidebar-accent aria-pressed:bg-white aria-pressed:text-grafito md:text-base"
+      />
     </article>
   );
 }

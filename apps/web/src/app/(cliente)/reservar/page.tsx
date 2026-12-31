@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { SelectorCupos } from '@/components/cliente/selector-cupos';
+import { Reservar } from '@/components/cliente/reservar';
 
 export const metadata: Metadata = { title: 'Reservar turno' };
 
-export default function Reservar() {
+export default function PaginaReservar() {
   return (
     <Suspense>
-      <SelectorCupos />
+      <Reservar />
     </Suspense>
   );
 }

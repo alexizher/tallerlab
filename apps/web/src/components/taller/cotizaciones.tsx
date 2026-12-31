@@ -1,40 +1,37 @@
 'use client';
 
 import {
+  cotizacionesPaginadas,
   cotizacionTaller,
-  lineaCotizacion,
   estadosCotizacion,
   nuevaCotizacion,
   motoEncontrada,
-  repuestoInventario,
-  PROCEDENCIA_REPUESTO,
   type CotizacionTaller,
   type EstadoCotizacion,
   type CanalCotizacion,
   type MotoEncontrada,
   type LineaCotizacion,
-  type RepuestoInventario,
 } from '@tallerlab/contracts';
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { DetalleCotizacion, ESTADO_COTIZACION } from '@/components/cotizaciones/detalle';
 import { FormularioRecepcion } from '@/components/recepcion/formulario-recepcion';
+import { Paginacion } from '@/components/paginacion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useLlevarALaVista } from '@/lib/llevar-a-la-vista';
 import { useSesion } from '@/lib/sesion';
+import { AgregarLinea, CampoCotizacion as Campo, mensaje, select } from './linea-cotizacion';
 
 const API = '/cotizaciones';
-const select = 'h-9 rounded-md border bg-background px-2 text-sm';
-
-function mensaje(fallo: unknown) {
-  return fallo instanceof Error ? fallo.message : 'No se pudo completar la acción.';
-}
 
 export function PanelCotizaciones() {
   const { api } = useSesion();
   const [estado, setEstado] = useState<EstadoCotizacion | ''>('');
-  const [lista, setLista] = useState<CotizacionTaller[]>([]);
+  const [pagina, setPagina] = useState(1);
+  const [lista, setLista] = useState<z.infer<typeof cotizacionesPaginadas> | null>(null);
+  const [refLista, llevarALaLista] = useLlevarALaVista<HTMLDivElement>();
   const [abierta, setAbierta] = useState<CotizacionTaller | null>(null);
   const [conversion, setConversion] = useState<CotizacionTaller | null>(null);
   const [actualizar, setActualizar] = useState(0);
@@ -44,12 +41,13 @@ export function PanelCotizaciones() {
 
   useEffect(() => {
     let vigente = true;
-    api(estado ? `${API}?estado=${estado}` : API, z.array(cotizacionTaller)).then(
+    const query = new URLSearchParams({ pagina: String(pagina), ...(estado ? { estado } : {}) });
+    api(`${API}?${query}`, cotizacionesPaginadas).then(
       (datos) => {
         if (!vigente) return;
         setLista(datos);
         setAbierta((anterior) =>
-          anterior ? (datos.find(({ id }) => id === anterior.id) ?? null) : null,
+          anterior ? (datos.filas.find(({ id }) => id === anterior.id) ?? null) : null,
         );
         setCargando(false);
       },
@@ -62,7 +60,7 @@ export function PanelCotizaciones() {
     return () => {
       vigente = false;
     };
-  }, [api, estado, actualizar]);
+  }, [api, estado, pagina, actualizar]);
 
   if (conversion) {
     return (
@@ -99,6 +97,7 @@ export function PanelCotizaciones() {
           alCrear={(cotizacion) => {
             setNueva(false);
             setEstado('');
+            setPagina(1);
             setAbierta(cotizacion);
             setActualizar((n) => n + 1);
           }}
@@ -115,6 +114,7 @@ export function PanelCotizaciones() {
               setError(null);
               setCargando(true);
               setEstado(valor.success ? valor.data : '');
+              setPagina(1);
             }}
           >
             <option value="">Todos</option>
@@ -144,25 +144,37 @@ export function PanelCotizaciones() {
       {cargando ? (
         <p role="status">Cargando cotizaciones…</p>
       ) : (
-        lista.length === 0 && <p>No hay cotizaciones para este estado.</p>
+        lista?.total === 0 && <p>No hay cotizaciones para este estado.</p>
       )}
-      {lista.length > 0 && (
-        <ul className="space-y-2">
-          {lista.map((cotizacion) => (
-            <li key={cotizacion.id}>
-              <Button
-                variant="outline"
-                className="w-full justify-between"
-                onClick={() => setAbierta(cotizacion)}
-              >
-                <span>
-                  {cotizacion.moto.placa} · {cotizacion.vehiculo}
-                </span>
-                <span>{ESTADO_COTIZACION[cotizacion.estado]}</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
+      {lista && lista.total > 0 && (
+        <div ref={refLista} className="scroll-mt-20 space-y-4">
+          <ul className="space-y-2">
+            {lista.filas.map((cotizacion) => (
+              <li key={cotizacion.id}>
+                <Button
+                  variant="outline"
+                  className="w-full justify-between"
+                  onClick={() => setAbierta(cotizacion)}
+                >
+                  <span>
+                    {cotizacion.moto.placa} · {cotizacion.vehiculo}
+                  </span>
+                  <span>{ESTADO_COTIZACION[cotizacion.estado]}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Paginacion
+            nombre="Páginas de cotizaciones"
+            pagina={lista.pagina}
+            total={lista.total}
+            porPagina={lista.porPagina}
+            alIr={(nueva) => {
+              setPagina(nueva);
+              llevarALaLista();
+            }}
+          />
+        </div>
       )}
       {abierta && (
         <Ficha key={abierta.id} cotizacion={abierta} alConvertir={() => setConversion(abierta)} />
@@ -316,6 +328,8 @@ function CrearCotizacion({
         </p>
       )}
       <AgregarLinea
+        key={vehiculo?.id}
+        motoId={vehiculo?.id ?? null}
         agregar={(linea) => setLineas((actual) => [...actual, linea])}
         bloqueada={lineas.length >= 30 || ocupado}
       />
@@ -355,173 +369,5 @@ function CrearCotizacion({
         </p>
       )}
     </section>
-  );
-}
-
-function AgregarLinea({
-  agregar,
-  bloqueada,
-}: {
-  readonly agregar: (linea: LineaCotizacion) => void;
-  readonly bloqueada: boolean;
-}) {
-  const { api } = useSesion();
-  const [origen, setOrigen] = useState('MANO_OBRA');
-  const [busqueda, setBusqueda] = useState('');
-  const [repuestos, setRepuestos] = useState<RepuestoInventario[]>([]);
-  const [seleccion, setSeleccion] = useState<RepuestoInventario | null>(null);
-  const [descripcion, setDescripcion] = useState('');
-  const [precio, setPrecio] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  async function buscar() {
-    if (!busqueda.trim()) return;
-    setError(null);
-    setSeleccion(null);
-    try {
-      const datos = await api(
-        `/inventario/repuestos?q=${encodeURIComponent(busqueda.trim())}`,
-        z.array(repuestoInventario),
-      );
-      setRepuestos(datos);
-      if (datos.length === 0) setError('No se encontraron repuestos.');
-    } catch (fallo) {
-      setError(mensaje(fallo));
-    }
-  }
-
-  function anadir(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const campos = new FormData(e.currentTarget);
-    const datos = {
-      descripcion,
-      cantidad: Number(campos.get('cantidad')),
-      precioUnitario: origen === 'TRAIDO_POR_CLIENTE' ? 0 : Number(precio),
-      ...(origen === 'MANO_OBRA'
-        ? { tipo: 'MANO_OBRA' }
-        : {
-            tipo: 'REPUESTO',
-            procedencia: origen,
-            ...(seleccion ? { repuestoId: seleccion.id } : {}),
-          }),
-    };
-    const resultado = lineaCotizacion.safeParse(datos);
-    if (!resultado.success) {
-      setError(resultado.error.issues[0]?.message ?? 'Revisa los datos de la línea.');
-      return;
-    }
-    agregar(resultado.data);
-    setError(null);
-    setDescripcion('');
-    setPrecio('');
-    setSeleccion(null);
-    e.currentTarget.reset();
-  }
-
-  return (
-    <form onSubmit={anadir} className="space-y-3 border-y py-3">
-      <Campo nombre="Tipo de línea">
-        <select
-          value={origen}
-          className={select}
-          onChange={(e) => {
-            setOrigen(e.target.value);
-            setSeleccion(null);
-            setError(null);
-          }}
-        >
-          <option value="MANO_OBRA">Mano de obra</option>
-          {Object.entries(PROCEDENCIA_REPUESTO).map(([valor, nombre]) => (
-            <option value={valor} key={valor}>
-              {nombre}
-            </option>
-          ))}
-        </select>
-      </Campo>
-      {origen === 'INVENTARIO' && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-end gap-2">
-            <Campo nombre="Repuesto o SKU">
-              <Input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
-            </Campo>
-            <Button type="button" variant="outline" onClick={() => void buscar()}>
-              Buscar repuesto
-            </Button>
-          </div>
-          {repuestos.length > 0 && (
-            <Campo nombre="Repuesto de inventario">
-              <select
-                className={select}
-                required
-                value={seleccion?.id ?? ''}
-                onChange={(e) => {
-                  const repuesto = repuestos.find(({ id }) => id === e.target.value);
-                  setSeleccion(repuesto ?? null);
-                  setDescripcion(repuesto?.nombre ?? '');
-                  setPrecio(repuesto ? String(repuesto.precioVenta) : '');
-                }}
-              >
-                <option value="">Selecciona un repuesto</option>
-                {repuestos.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.nombre} · {r.sku}
-                  </option>
-                ))}
-              </select>
-            </Campo>
-          )}
-        </div>
-      )}
-      <div className="flex flex-wrap items-end gap-2">
-        <Campo nombre="Descripción">
-          <Input
-            value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
-            required
-            maxLength={160}
-          />
-        </Campo>
-        <Campo nombre="Cantidad">
-          <Input
-            name="cantidad"
-            type="number"
-            min={0.01}
-            max={10000}
-            step={0.01}
-            defaultValue={1}
-            required
-          />
-        </Campo>
-        <Campo nombre="Precio por unidad (COP)">
-          <Input
-            type="number"
-            min={0}
-            max={100000000}
-            step={0.01}
-            value={origen === 'TRAIDO_POR_CLIENTE' ? '0' : precio}
-            onChange={(e) => setPrecio(e.target.value)}
-            readOnly={origen === 'TRAIDO_POR_CLIENTE'}
-            required
-          />
-        </Campo>
-        <Button type="submit" variant="outline" disabled={bloqueada}>
-          Agregar línea
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
-function Campo({ nombre, children }: { readonly nombre: string; readonly children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span>{nombre}</span>
-      {children}
-    </label>
   );
 }

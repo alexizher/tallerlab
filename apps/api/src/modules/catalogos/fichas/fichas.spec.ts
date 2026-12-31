@@ -14,9 +14,27 @@ describe('fichas técnicas cargadas', () => {
       ['Centella', 'NS160 FI', 'Centella NS 160 FI'],
       ['MXT', 'QTR 125', 'QTR 125'],
       ['MXT', 'QTR150', 'QTR 150'],
+      ['Rodar', 'Centella NS 200 FI', 'Centella NS 200 FI'],
+      ['Kuntur', 'KTZ125E', 'KTZ 125'],
+      ['Kuntur', 'KTZ 250 ABS', 'KTZ 250'],
+      ['Vicuna', 'mqx125', 'MQX 125'],
+      ['Nativa', 'NRE300', 'NRE 300'],
+      ['QRM', 'Duque200', 'Duque 200'],
     ];
     for (const [marca, modelo, esperado] of casos) {
       expect(fichasParaMoto(FICHAS, marca, modelo)[0]?.modelo, `${marca} ${modelo}`).toBe(esperado);
+    }
+  });
+
+  it('una moto sin ficha propia no recibe la de otra', () => {
+    const sinFicha: [string, string][] = [
+      ['Kuntur', 'KTZ 150'],
+      ['Rodar', 'Centella AS 150'],
+      ['Nativa', 'Alteza 150'],
+      ['QRM', 'Duque 390'],
+    ];
+    for (const [marca, modelo] of sinFicha) {
+      expect(fichasParaMoto(FICHAS, marca, modelo), `${marca} ${modelo}`).toEqual([]);
     }
   });
 });

@@ -4,6 +4,7 @@ import { type ConfiguracionTaller, configuracionTaller, type Horario } from '@ta
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { HORARIO_SUGERIDO } from '@/lib/primeros-pasos';
 import { useSesion } from '@/lib/sesion';
 import { Aviso, type Mensaje, textoError } from './campo';
 
@@ -24,12 +25,6 @@ export function leerTurnos(texto: string): string[] {
   ].sort();
 }
 
-const HORARIO_INICIAL: Horario = DIAS.map((_, dia) =>
-  dia === 0
-    ? { dia, cerrado: true as const }
-    : { dia, abre: '08:00', cierra: dia === 6 ? '13:00' : '18:00' },
-);
-
 interface Props {
   readonly configuracion: ConfiguracionTaller;
   readonly alCambiar: (c: ConfiguracionTaller) => void;
@@ -37,7 +32,7 @@ interface Props {
 
 export function HorarioTaller({ configuracion, alCambiar }: Props) {
   const { api } = useSesion();
-  const [horario, setHorario] = useState<Horario>(configuracion.horario ?? HORARIO_INICIAL);
+  const [horario, setHorario] = useState<Horario>(configuracion.horario ?? HORARIO_SUGERIDO);
   const [mensaje, setMensaje] = useState<Mensaje>(null);
   const [turnos, setTurnos] = useState<Readonly<Record<number, string>>>(() =>
     Object.fromEntries(
@@ -76,6 +71,11 @@ export function HorarioTaller({ configuracion, alCambiar }: Props) {
       <h2 id="titulo-horario" className="font-heading text-2xl font-bold">
         Horario
       </h2>
+      {!configuracion.horario && (
+        <p className="rounded-lg bg-accent p-3 font-medium">
+          Este horario es una propuesta y no está guardado. Ajústalo y toca Guardar horario.
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         En Turnos escribe las horas en que recibes vehículos, por ejemplo 08:30, 10:30, 13:30. El
         cliente solo podrá escoger esas. Si lo dejas vacío, se ofrece una hora cada 30 minutos.
@@ -84,9 +84,12 @@ export function HorarioTaller({ configuracion, alCambiar }: Props) {
         {horario.map((d) => {
           const cerrado = 'cerrado' in d;
           return (
-            <div key={d.dia} className="grid grid-cols-[6.5rem_auto_1fr_1fr] items-center gap-3">
+            <div
+              key={d.dia}
+              className="grid grid-cols-2 items-center gap-x-3 gap-y-2 border-t pt-3 sm:grid-cols-[6.5rem_auto_1fr_1fr] sm:gap-3 sm:border-0 sm:pt-0"
+            >
               <span className="font-medium">{DIAS[d.dia]}</span>
-              <label className="flex items-center gap-1.5 text-sm">
+              <label className="flex min-h-11 items-center gap-1.5 justify-self-end text-sm sm:min-h-0 sm:justify-self-auto">
                 <input
                   type="checkbox"
                   checked={!cerrado}
@@ -116,7 +119,7 @@ export function HorarioTaller({ configuracion, alCambiar }: Props) {
                     onChange={(e) => cambiarDia(d.dia, { abre: d.abre, cierra: e.target.value })}
                   />
                   <Input
-                    className="col-span-3 col-start-2"
+                    className="col-span-2 sm:col-span-3 sm:col-start-2"
                     aria-label={`${DIAS[d.dia]}: turnos`}
                     placeholder="Turnos: 08:30, 10:30, 13:30"
                     value={turnos[d.dia] ?? ''}

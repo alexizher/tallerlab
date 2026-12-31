@@ -80,6 +80,8 @@ describe('Configuración del taller (integración)', () => {
         logoUrl: null,
         colorPrimario: null,
         colorSecundario: null,
+        ingresoTitulo: null,
+        ingresoTexto: null,
         resenaUrl: null,
         ubicacion: null,
         tieneQr: false,
@@ -162,10 +164,14 @@ describe('Configuración del taller (integración)', () => {
       'correoContacto',
       'direccion',
       'horario',
+      'ingresoTexto',
+      'ingresoTitulo',
       'logoUrl',
       'nit',
       'nombre',
       'razonSocial',
+      'recibeBreb',
+      'recibeReservas',
       'vehiculos',
       'whatsapp',
     ]);
@@ -177,6 +183,24 @@ describe('Configuración del taller (integración)', () => {
       horario: semana,
     });
     expect(res.body).not.toHaveProperty('llaveBreb');
+  });
+
+  it('el taller escribe los textos de su ingreso, que se ven sin sesión, y los puede quitar', async () => {
+    const admin = await token('ADMIN');
+    const guardar = (cambios: object) =>
+      http().patch('/configuracion').set('Authorization', admin).send(cambios);
+    const textos = async () => {
+      const { body } = await http().get('/configuracion/vitrina').expect(200);
+      return [body.ingresoTitulo, body.ingresoTexto];
+    };
+
+    await guardar({ ingresoTitulo: ' Hola, equipo ', ingresoTexto: 'Turnos y órdenes' }).expect(
+      200,
+    );
+    expect(await textos()).toEqual(['Hola, equipo', 'Turnos y órdenes']);
+    await guardar({ ingresoTitulo: 'x'.repeat(51) }).expect(400);
+    await guardar({ ingresoTitulo: null, ingresoTexto: null }).expect(200);
+    expect(await textos()).toEqual([null, null]);
   });
 
   it('guarda colores de marca y permite subir, servir y quitar el logo solo al admin', async () => {

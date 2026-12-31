@@ -1,21 +1,33 @@
 'use client';
 
-import { type OrdenEnTablero, ordenEnTablero } from '@tallerlab/contracts';
+import {
+  type OrdenDemorada,
+  ordenDemorada,
+  type OrdenEnTablero,
+  ordenEnTablero,
+} from '@tallerlab/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { Placa } from '@/components/placa';
 import { COLUMNAS_TABLERO, ESTADO } from '@/lib/estados-orden';
 import { useSesion } from '@/lib/sesion';
+import { usePrimerosPasos } from '@/lib/use-primeros-pasos';
+import { AvisoWhatsapp } from './aviso-whatsapp';
+import { PrimerosPasos } from './primeros-pasos/inicio';
+import { duracion } from '@/lib/tiempos';
 import { cn } from '@/lib/utils';
 
 const REFRESCO_MS = 30_000;
+const REFRESCO_DEMORAS_MS = 300_000;
 
 export function Tablero() {
   const { api, estado } = useSesion();
   const esMecanico = estado.tipo === 'activa' && estado.sesion.usuario.rol === 'MECANICO';
   const [ordenes, setOrdenes] = useState<readonly OrdenEnTablero[] | null>(null);
+  const [demoradas, setDemoradas] = useState<ReadonlyMap<string, OrdenDemorada>>(new Map());
   const [error, setError] = useState<string | null>(null);
+  const { pasos, cargando, pendientes } = usePrimerosPasos();
 
   useEffect(() => {
     const cargar = () =>
@@ -31,8 +43,47 @@ export function Tablero() {
     return () => clearInterval(intervalo);
   }, [api]);
 
+  // Los promedios cambian despacio: se piden menos veces, y sin ellos el tablero sigue sirviendo.
+  useEffect(() => {
+    const cargar = () =>
+      api('/tiempos/demoradas', z.array(ordenDemorada)).then(
+        (lista) => setDemoradas(new Map(lista.map((d) => [d.ordenId, d]))),
+        () => undefined,
+      );
+    void cargar();
+    const intervalo = setInterval(() => void cargar(), REFRESCO_DEMORAS_MS);
+    return () => clearInterval(intervalo);
+  }, [api]);
+
+  // Un taller que no ha recibido nada vería columnas en cero: se le muestra por dónde empezar.
+  if (ordenes?.length === 0) {
+    if (cargando) return <p className="text-muted-foreground">Cargando…</p>;
+    if (pendientes.includes('MOTO'))
+      return (
+        <div className="flex flex-col gap-3">
+          {/* El paso del horario ya pide el WhatsApp. */}
+          {!pendientes.includes('HORARIO') && <AvisoWhatsapp />}
+          <PrimerosPasos />
+        </div>
+      );
+  }
+
   return (
     <section className="flex flex-col gap-6">
+      <AvisoWhatsapp />
+      {pasos && pendientes.length > 0 && (
+        <Link
+          href="/taller/empezar"
+          className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 rounded-xl bg-accent px-4 py-2 text-lg hover:bg-accent/80"
+        >
+          <span>
+            {pendientes.length === 1
+              ? 'Te falta 1 paso para dejar listo tu taller'
+              : `Te faltan ${pendientes.length} pasos para dejar listo tu taller`}
+          </span>
+          <span className="font-medium text-primary">Continuar</span>
+        </Link>
+      )}
       <h1 className="font-heading text-3xl font-bold">
         {esMecanico ? 'Mis órdenes' : 'Órdenes en el taller'}
       </h1>
@@ -81,6 +132,7 @@ export function Tablero() {
                     <span className="text-sm text-muted-foreground">
                       {o.mecanico ?? 'Sin mecánico asignado'}
                     </span>
+                    <Demora demora={demoradas.get(o.id)} estado={o.estado} />
                   </Link>
                 ))}
               </div>
@@ -89,5 +141,21 @@ export function Tablero() {
         </div>
       )}
     </section>
+  );
+}
+
+function Demora({
+  demora,
+  estado,
+}: {
+  readonly demora: OrdenDemorada | undefined;
+  readonly estado: OrdenEnTablero['estado'];
+}) {
+  if (demora?.etapa !== estado) return null;
+  return (
+    <span className="border-l-4 border-estado-alerta pl-2 text-sm">
+      <span className="font-medium">Demorada:</span> lleva {duracion(demora.horas)} aquí, lo normal
+      es {duracion(demora.promedioHoras)}
+    </span>
   );
 }

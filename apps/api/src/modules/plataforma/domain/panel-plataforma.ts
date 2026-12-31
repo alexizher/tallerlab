@@ -1,6 +1,9 @@
 import type { Result } from '../../../shared/domain/result.js';
 import type {
   AccionPanelTaller,
+  AvisosPanel,
+  CambiosPanel,
+  CobrosPanel,
   ConsultaTalleresPlataforma,
   FichaPanelPlataforma,
   ListadoPanelPlataforma,
@@ -13,10 +16,27 @@ export interface CuentaPlataforma {
 export interface CuentasPlataforma {
   buscar(email: string): Promise<CuentaPlataforma | null>;
   vigente(id: string): Promise<boolean>;
+  /** Deja anotada una sesión nueva y devuelve su id. */
+  abrirSesion(usuarioId: string, ahora: Date): Promise<string>;
+  /** La cuenta dueña de una sesión que nadie ha cerrado, si aún entra al panel. */
+  deSesion(sesionId: string, usuarioId: string, ahora: Date): Promise<CuentaPlataforma | null>;
+  cerrarSesion(sesionId: string): Promise<void>;
+}
+/** Una jornada desde el ingreso; renovar el acceso no la alarga. */
+export const VIGENCIA_RECUERDO_SEGUNDOS = 12 * 60 * 60;
+
+export interface RecuerdoPlataforma {
+  readonly sesionId: string;
+  readonly usuarioId: string;
+  readonly huella: string;
 }
 export interface SesionesPlataforma {
   emitir(usuarioId: string): Promise<string>;
   verificar(token: string): Promise<string | null>;
+  /** Lo que guarda la cookie: solo sirve para pedir accesos, y deja de valer si cambia la clave. */
+  emitirRecuerdo(cuenta: CuentaPlataforma, sesionId: string): Promise<string>;
+  leerRecuerdo(token: string): Promise<RecuerdoPlataforma | null>;
+  esDeEstaClave(huella: string, cuenta: CuentaPlataforma): boolean;
 }
 export interface VerificadorClavePlataforma {
   hash(clave: string): Promise<string>;
@@ -34,6 +54,14 @@ export interface TalleresPanelPlataforma {
   ): Promise<Result<void, ErrorAccionPanel>>;
 }
 
+/** Lo que ha pasado con un taller, de lo más reciente a lo más antiguo. */
+export interface HistorialPanelPlataforma {
+  cobros(tallerId: string, pagina: number): Promise<CobrosPanel>;
+  avisos(tallerId: string, pagina: number): Promise<AvisosPanel>;
+  cambios(tallerId: string, pagina: number): Promise<CambiosPanel>;
+}
+
+export const HISTORIAL_PANEL_PLATAFORMA = Symbol('HistorialPanelPlataforma');
 export const CUENTAS_PLATAFORMA = Symbol('CuentasPlataforma');
 export const SESIONES_PLATAFORMA = Symbol('SesionesPlataforma');
 export const VERIFICADOR_CLAVE_PLATAFORMA = Symbol('VerificadorClavePlataforma');

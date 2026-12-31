@@ -1,3 +1,4 @@
+import { ProximoDiaAbierto } from './application/proximo-dia-abierto.js';
 import { DiasCerrados } from './application/dias-cerrados.js';
 import { DiasCerradosController } from './http/dias-cerrados.controller.js';
 import { PrismaDiasCerrados } from './infrastructure/prisma-dias-cerrados.js';
@@ -31,9 +32,10 @@ import { PrismaReservaRepositorio } from './infrastructure/prisma-reserva.reposi
 
 @Module({
   imports: [ClientesModule, MantenimientoModule],
-  exports: [CambiarReserva, ListarReservas, ConsultarDisponibilidad],
+  exports: [CambiarReserva, ListarReservas, ConsultarDisponibilidad, ProximoDiaAbierto],
   controllers: [ReservasController, ReservaInvitadoController, DiasCerradosController],
   providers: [
+    ProximoDiaAbierto,
     { provide: RESERVA_REPOSITORIO, useClass: PrismaReservaRepositorio },
     { provide: VEHICULOS_TALLER, useClass: PrismaVehiculosTaller },
     { provide: DATOS_AGENDA, useClass: PrismaDatosAgenda },

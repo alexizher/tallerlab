@@ -295,6 +295,8 @@ describe('Clientes en el taller (integración)', () => {
       modelo: 'KMAX 155',
       motor: 'GASOLINA',
       cilindraje: 155,
+      otrosCilindrajes: [],
+      frecuencia: 0,
     });
   });
 

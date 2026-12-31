@@ -4,6 +4,8 @@ import {
   cambiarPlanCatalogo,
   type CambiarPlanCatalogo,
   funcionPlan,
+  limitesPlan,
+  type LimitesPlan,
 } from '@tallerlab/contracts';
 
 /** Número escrito, null si se marcó "sin tope" y undefined si el campo quedó vacío. */
@@ -36,14 +38,22 @@ export function leerAjustes(f: FormData): AjustesPlan | null {
   return ajustes.success ? ajustes.data : null;
 }
 
-export function leerPlan(f: FormData): CambiarPlanCatalogo | null {
-  const plan = cambiarPlanCatalogo.safeParse({
-    nombre: f.get('nombre'),
-    precioMensualCop: leerNumero(f, 'precioMensualCop'),
+/** Lo que incluye un plan completo: nada se hereda. Null si algún valor no es válido. */
+export function leerLimites(f: FormData): LimitesPlan | null {
+  const limites = limitesPlan.safeParse({
     usuarios: leerTope(f, 'usuarios'),
     bahias: leerTope(f, 'bahias'),
     whatsappMes: leerNumero(f, 'whatsappMes'),
     funciones: funcionPlan.options.filter((funcion) => f.get(funcion) === 'on'),
+  });
+  return limites.success ? limites.data : null;
+}
+
+export function leerPlan(f: FormData): CambiarPlanCatalogo | null {
+  const plan = cambiarPlanCatalogo.safeParse({
+    nombre: f.get('nombre'),
+    precioMensualCop: leerNumero(f, 'precioMensualCop'),
+    ...leerLimites(f),
     motivo: f.get('motivo'),
   });
   return plan.success ? plan.data : null;

@@ -2,10 +2,13 @@ import { z } from 'zod';
 
 const cantidadPositiva = z.number().positive().max(100_000);
 const pesos = z.number().min(0).max(1_000_000_000);
+const codigo = z.string().trim().min(1).max(60);
 
 export const repuestoInventario = z.object({
   id: z.uuid(),
   sku: z.string(),
+  /** Otros códigos de barras del mismo repuesto, aparte del SKU. */
+  codigos: z.array(z.string()),
   nombre: z.string(),
   marca: z.string().nullable(),
   /** null para el mecánico: no ve costos de compra. */
@@ -20,7 +23,7 @@ export const repuestoInventario = z.object({
 export type RepuestoInventario = z.infer<typeof repuestoInventario>;
 
 export const crearRepuesto = z.strictObject({
-  sku: z.string().trim().min(1).max(60),
+  sku: codigo,
   nombre: z.string().trim().min(2).max(120),
   marca: z.string().trim().max(80).optional(),
   precioVenta: pesos,
@@ -29,6 +32,10 @@ export const crearRepuesto = z.strictObject({
   vidaDias: z.number().int().positive().max(3650).nullable().optional(),
 });
 export type CrearRepuesto = z.infer<typeof crearRepuesto>;
+
+export const MAX_CODIGOS_REPUESTO = 20;
+export const codigoDeRepuesto = z.strictObject({ codigo });
+export type CodigoDeRepuesto = z.infer<typeof codigoDeRepuesto>;
 
 export const proveedor = z.object({
   id: z.uuid(),

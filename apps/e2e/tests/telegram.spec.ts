@@ -20,7 +20,6 @@ test('sin bot no aparece Avisos; con bot, el taller lo activa y lo desactiva', a
   await page.route('https://t.me/**', (ruta) =>
     ruta.fulfill({ contentType: 'text/html', body: '<h1>Chat del bot</h1>' }),
   );
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
   await crearSegundoTaller();
   await page.goto(`${urlDeTaller(SEGUNDO_TALLER)}/entrar`);
   await page.getByLabel('Correo').fill(ADMIN.email);

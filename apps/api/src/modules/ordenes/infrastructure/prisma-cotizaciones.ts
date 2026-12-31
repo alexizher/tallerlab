@@ -6,6 +6,7 @@ import {
   type EstadoCotizacion,
   type DecisionCotizacion,
   type NuevaCotizacion,
+  type ConsultaCotizaciones,
 } from '@tallerlab/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.js';
@@ -15,6 +16,8 @@ import {
   hashDeTokenEnlace,
   tokenEnlaceValido,
   Result,
+  paginaCon,
+  tramo,
 } from '../../../shared/domain/index.js';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
 import { ContextoTaller } from '../../../shared/infrastructure/taller/contexto-taller.js';
@@ -125,13 +128,20 @@ export class PrismaCotizaciones implements CotizacionesRepositorio {
     });
   }
 
-  async listar(estado: EstadoCotizacion | undefined, ahora: Date) {
+  async listar({ estado, pagina }: ConsultaCotizaciones, ahora: Date) {
+    const where = filtroEstado(estado, ahora);
+    const total = await this.prisma.cotizacion.count({ where });
     const filas = await this.prisma.cotizacion.findMany({
-      where: filtroEstado(estado, ahora),
+      where,
       include: { moto },
       orderBy: [{ creadaEn: 'desc' }, { id: 'desc' }],
+      ...tramo(pagina),
     });
-    return filas.map((fila) => this.vistaTaller(fila, ahora));
+    return paginaCon(
+      filas.map((fila) => this.vistaTaller(fila, ahora)),
+      pagina,
+      total,
+    );
   }
 
   async detalle(id: string, ahora: Date) {

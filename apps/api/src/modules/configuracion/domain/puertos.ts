@@ -1,4 +1,10 @@
-import type { Horario, UbicacionTaller, VehiculosAtendidos } from '@tallerlab/contracts';
+import type {
+  Horario,
+  PasoTaller,
+  PrimerosPasos,
+  UbicacionTaller,
+  VehiculosAtendidos,
+} from '@tallerlab/contracts';
 
 export interface DatosConfiguracion {
   readonly nombre: string;
@@ -15,6 +21,8 @@ export interface DatosConfiguracion {
   readonly logoKey: string | null;
   readonly colorPrimario: string | null;
   readonly colorSecundario: string | null;
+  readonly ingresoTitulo: string | null;
+  readonly ingresoTexto: string | null;
   readonly resenaUrl: string | null;
   readonly ubicacion: UbicacionTaller | null;
 }
@@ -90,6 +98,24 @@ export interface PaqueteRepositorio {
   actualizar(id: string, cambios: DatosPaquete): Promise<PaqueteVista | null>;
 }
 
+/** Lo que hay en el taller, sin interpretar: el caso de uso decide qué paso está hecho. */
+export interface AvanceTaller {
+  readonly ordenes: number;
+  readonly enlaces: number;
+  readonly paquetesActivos: number;
+  /** Personal activo, con quien creó el taller. */
+  readonly personas: number;
+  readonly omitidos: readonly PasoTaller[];
+  readonly vehiculo: PrimerosPasos['vehiculo'];
+}
+
+export interface PrimerosPasosRepositorio {
+  avance(): Promise<AvanceTaller>;
+  /** Suma los pasos a los que ya estaban omitidos. */
+  omitir(pasos: readonly PasoTaller[]): Promise<void>;
+}
+
+export const PRIMEROS_PASOS_REPOSITORIO = Symbol('PrimerosPasosRepositorio');
 export const CONFIGURACION_REPOSITORIO = Symbol('ConfiguracionRepositorio');
 export const BAHIA_REPOSITORIO = Symbol('BahiaRepositorio');
 export const PAQUETE_REPOSITORIO = Symbol('PaqueteRepositorio');

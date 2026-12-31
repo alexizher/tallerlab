@@ -12,7 +12,6 @@ import {
 const placaDeCarro = () => placaUnica().slice(0, 3) + sufijo().slice(0, 3);
 
 async function entrarAlTaller(page: Page): Promise<string> {
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
   await crearSegundoTaller();
   const taller = urlDeTaller(SEGUNDO_TALLER);
   await page.goto(`${taller}/entrar`);
@@ -111,4 +110,62 @@ test('un eléctrico se registra sin cilindraje y se recibe con el porcentaje de 
   await page.getByRole('button', { name: 'Recibir el vehículo' }).click();
   await expect(page).toHaveURL(/\/taller\/ordenes\//, { timeout: 20_000 });
   await expect(page.getByText('Recibida con 9.000 km y batería en 63 %')).toBeVisible();
+});
+
+test('si el modelo se escribe antes de que cargue la lista, el motor se llena al llegar', async ({
+  page,
+}) => {
+  const taller = await entrarAlTaller(page);
+  let soltar = () => {};
+  const espera = new Promise<void>((listo) => (soltar = listo));
+  await page.route('**/api/motos/modelos', async (ruta) => {
+    await espera;
+    await ruta.continue();
+  });
+  await page.goto(`${taller}/taller/recepcion`);
+  await page.getByLabel('Placa').fill(placaDeCarro());
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  await page.getByLabel('Marca').fill('BXD');
+  await page.getByLabel('Modelo').fill('Delfin');
+  await expect(page.getByLabel('Tipo de motor')).toHaveValue('');
+  soltar();
+  await expect(page.getByLabel('Tipo de motor')).toHaveValue('ELECTRICO');
+});
+
+test('al registrar un carro basta escribir parte del nombre y tocar la versión', async ({
+  page,
+}) => {
+  const taller = await entrarAlTaller(page);
+  await page.goto(`${taller}/taller/configuracion/vehiculos`);
+  await page.getByRole('radio', { name: 'Motos y carros' }).check();
+  await page.getByRole('button', { name: 'Guardar vehículos' }).click();
+  await expect(page.getByText('Cambio guardado.')).toBeVisible();
+
+  await page.goto(`${taller}/taller/recepcion`);
+  await page.getByLabel('Placa').fill(placaDeCarro());
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  const busqueda = page.getByLabel('¿Qué vehículo es?');
+  await busqueda.fill('pica vib');
+  await page
+    .getByRole('list', { name: 'Vehículos sugeridos' })
+    .getByRole('button', { name: /^Kora Pica Vibrant/ })
+    .click();
+  await expect(page.getByLabel('Marca')).toHaveValue('Kora');
+  await expect(page.getByLabel('Modelo')).toHaveValue('Pica Vibrant');
+  await expect(page.getByLabel('Tipo de motor')).toHaveValue('GASOLINA');
+  await expect(page.getByLabel('Cilindraje (cc)')).toHaveValue('1248');
+  await expect(page.getByRole('list', { name: 'Vehículos sugeridos' })).toHaveCount(0);
+
+  // El Chispa salió con dos motores: el taller toca el que es.
+  await busqueda.fill('chispa');
+  await page.getByRole('button', { name: /^Cordillera Chispa \d/ }).click();
+  await page.getByRole('button', { name: '1206 cc', exact: true }).click();
+  await expect(page.getByLabel('Cilindraje (cc)')).toHaveValue('1206');
+
+  // Lo que no está en la lista se escribe a mano.
+  await busqueda.fill('ferrari roma');
+  await expect(page.getByText('No está en la lista. Escribe abajo cómo se llama.')).toBeVisible();
+  await page.getByLabel('Marca').fill('Ferrari');
+  await page.getByLabel('Modelo').fill('Roma');
+  await expect(page.getByLabel('Modelo')).toHaveValue('Roma');
 });

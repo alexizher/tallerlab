@@ -1,4 +1,6 @@
-import { procedenciaDe, PROCEDENCIA_REPUESTO } from '@tallerlab/contracts';
+import { procedenciaDe, PROCEDENCIA_REPUESTO, unidadVida } from '@tallerlab/contracts';
+import { diasVida } from '../../../shared/domain/vida-instalada.js';
+import { REGRESO_ABIERTO } from '../../../shared/infrastructure/regreso-abierto.js';
 import { nombreInstalado } from '../../../shared/infrastructure/nombre-instalado.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
@@ -26,6 +28,7 @@ export class PrismaMantenimiento implements MantenimientoRepositorio {
         cliente: { borradoAtendidoEn: null },
         OR: [
           { instalados: { some: vigente } },
+          { ordenes: { some: { estado: 'ENTREGADA', lineas: { some: REGRESO_ABIERTO } } } },
           { venceSoat: { not: null } },
           { venceTecnomecanica: { not: null } },
           { kmActualEn: { lte: kmAntesDe } },
@@ -52,6 +55,10 @@ export class PrismaMantenimiento implements MantenimientoRepositorio {
             repuesto: { select: { nombre: true } },
           },
         },
+        ordenes: {
+          where: { estado: 'ENTREGADA', lineas: { some: REGRESO_ABIERTO } },
+          select: { kmIngreso: true, entregadaEn: true, lineas: { where: REGRESO_ABIERTO } },
+        },
       },
     });
     return filas.map((m) => ({
@@ -69,6 +76,19 @@ export class PrismaMantenimiento implements MantenimientoRepositorio {
         vidaKm: i.vidaKm,
         vidaDias: i.vidaDias,
       })),
+      regresos: m.ordenes.flatMap(({ kmIngreso, entregadaEn, lineas }) =>
+        entregadaEn === null
+          ? []
+          : lineas.map((l) => ({
+              id: l.id,
+              servicio: l.descripcion,
+              sinCosto: l.regresoSinCosto,
+              kmInstalacion: kmIngreso,
+              instaladoEn: entregadaEn,
+              vidaKm: l.vidaKm,
+              vidaDias: diasVida(entregadaEn, l.vidaTiempo, unidadVida.parse(l.vidaUnidad)),
+            })),
+      ),
     }));
   }
 

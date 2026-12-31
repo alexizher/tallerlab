@@ -1,30 +1,39 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  AjusteInventario,
-  CrearProveedor,
-  CrearRepuesto,
-  EntradaCompra,
-  FilaInventario,
-  ResultadoImportacion,
-  MovimientoKardex,
-  Proveedor,
-  RepuestoInventario,
-  VidaRepuesto,
+import {
+  type AjusteInventario,
+  type CrearProveedor,
+  type CrearRepuesto,
+  type EntradaCompra,
+  type FilaInventario,
+  type ResultadoImportacion,
+  MAX_CODIGOS_REPUESTO,
+  type MovimientoKardex,
+  type Proveedor,
+  type RepuestoInventario,
+  type VidaRepuesto,
+  type ConsultaRepuestos,
+  type Pagina,
 } from '@tallerlab/contracts';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
 import { OutboxWriter } from '../../../shared/outbox/index.js';
-import { Result, StockInsuficienteError } from '../../../shared/domain/index.js';
+import { paginaCon, Result, StockInsuficienteError, tramo } from '../../../shared/domain/index.js';
 import { moverStock } from '../../../shared/inventario/mover-stock.js';
 import { planearImportacion } from '../domain/importacion.js';
-import type { ErrorInventario, InventarioRepositorio } from '../domain/puertos.js';
+import type { ErrorCodigo, ErrorInventario, InventarioRepositorio } from '../domain/puertos.js';
 import { ContextoTaller } from '../../../shared/infrastructure/taller/contexto-taller.js';
 
 const MOTIVO_CARGA = 'Carga de inventario';
 /** Una carga de cientos de repuestos tarda más que el límite por defecto de 5 s. */
 const TIEMPO_CARGA_MS = 60_000;
 
+/** Con cada repuesto van sus códigos adicionales, en el orden en que se agregaron. */
+const CON_CODIGOS = {
+  codigos: { select: { codigo: true }, orderBy: [{ creadoEn: 'asc' }, { codigo: 'asc' }] },
+} satisfies Prisma.RepuestoInclude;
+
 interface FilaRepuesto {
+  codigos: readonly { codigo: string }[];
   id: string;
   sku: string;
   nombre: string;
@@ -43,6 +52,7 @@ function aRepuesto(r: FilaRepuesto): RepuestoInventario {
   return {
     id: r.id,
     sku: r.sku,
+    codigos: r.codigos.map(({ codigo }) => codigo),
     nombre: r.nombre,
     marca: r.marca,
     costoPromedio: Number(r.costoPromedio),
@@ -55,6 +65,40 @@ function aRepuesto(r: FilaRepuesto): RepuestoInventario {
   };
 }
 
+const MAX_BUSQUEDA = 200;
+
+function porCodigoONombre(busqueda: string | undefined): Prisma.RepuestoWhereInput {
+  const q = busqueda?.trim();
+  if (!q) return {};
+  return {
+    OR: [
+      { sku: { equals: q } },
+      { codigos: { some: { codigo: q } } },
+      { nombre: { contains: q, mode: 'insensitive' } },
+    ],
+  };
+}
+
+/**
+ * El SKU y los códigos adicionales viven en tablas distintas: con este turno por taller, dos
+ * peticiones a la vez no dejan el mismo código en dos repuestos. Dura lo que la transacción.
+ */
+async function turnoDeCodigos(tx: Prisma.TransactionClient): Promise<void> {
+  const turno = `codigos:${ContextoTaller.actual()}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${turno}, 0))`;
+}
+
+/** El repuesto que ya usa ese código, como SKU o como adicional. */
+function conCodigo(
+  tx: Prisma.TransactionClient,
+  codigo: string,
+): Promise<{ nombre: string } | null> {
+  return tx.repuesto.findFirst({
+    where: { OR: [{ sku: codigo }, { codigos: { some: { codigo } } }] },
+    select: { nombre: true },
+  });
+}
+
 @Injectable()
 export class PrismaInventario implements InventarioRepositorio {
   constructor(
@@ -62,21 +106,27 @@ export class PrismaInventario implements InventarioRepositorio {
     private readonly outbox: OutboxWriter,
   ) {}
 
-  /** Busca por SKU exacto o por nombre; el lector de código de barras escribe el SKU. */
+  /** Busca por un código exacto (SKU o adicional) o por nombre. */
   async listar(busqueda?: string): Promise<RepuestoInventario[]> {
-    const q = busqueda?.trim();
     const filas = await this.prisma.repuesto.findMany({
-      ...(q
-        ? {
-            where: {
-              OR: [{ sku: { equals: q } }, { nombre: { contains: q, mode: 'insensitive' } }],
-            },
-          }
-        : {}),
+      where: porCodigoONombre(busqueda),
+      include: CON_CODIGOS,
       orderBy: { nombre: 'asc' },
-      take: 200,
+      take: MAX_BUSQUEDA,
     });
     return filas.map(aRepuesto);
+  }
+
+  async pagina({ q, pagina }: ConsultaRepuestos): Promise<Pagina<RepuestoInventario>> {
+    const where = porCodigoONombre(q);
+    const total = await this.prisma.repuesto.count({ where });
+    const filas = await this.prisma.repuesto.findMany({
+      where,
+      include: CON_CODIGOS,
+      orderBy: [{ nombre: 'asc' }, { id: 'asc' }],
+      ...tramo(pagina),
+    });
+    return paginaCon(filas.map(aRepuesto), pagina, total);
   }
 
   async cambiarVida(id: string, vida: VidaRepuesto): Promise<RepuestoInventario | null> {
@@ -86,21 +136,61 @@ export class PrismaInventario implements InventarioRepositorio {
     };
     const { count } = await this.prisma.repuesto.updateMany({ where: { id }, data: datos });
     if (count === 0) return null;
-    return aRepuesto(await this.prisma.repuesto.findUniqueOrThrow({ where: { id } }));
+    return this.leer(id);
+  }
+
+  private async leer(id: string): Promise<RepuestoInventario> {
+    return aRepuesto(
+      await this.prisma.repuesto.findUniqueOrThrow({ where: { id }, include: CON_CODIGOS }),
+    );
+  }
+
+  async agregarCodigo(
+    id: string,
+    codigo: string,
+  ): Promise<Result<RepuestoInventario, ErrorCodigo>> {
+    const error = await this.prisma.$transaction(async (tx): Promise<ErrorCodigo | null> => {
+      await turnoDeCodigos(tx);
+      const repuesto = await tx.repuesto.findUnique({
+        where: { id },
+        select: { _count: { select: { codigos: true } } },
+      });
+      if (!repuesto) return { tipo: 'NO_EXISTE' };
+      const dueno = await conCodigo(tx, codigo);
+      if (dueno) return { tipo: 'CODIGO_EN_USO', nombre: dueno.nombre };
+      if (repuesto._count.codigos >= MAX_CODIGOS_REPUESTO) return { tipo: 'MUCHOS_CODIGOS' };
+      await tx.codigoRepuesto.create({
+        data: { tallerId: ContextoTaller.actual(), repuestoId: id, codigo },
+      });
+      return null;
+    });
+    return error ? Result.fail(error) : Result.ok(await this.leer(id));
+  }
+
+  async quitarCodigo(id: string, codigo: string): Promise<RepuestoInventario | null> {
+    const { count } = await this.prisma.codigoRepuesto.deleteMany({
+      where: { repuestoId: id, codigo },
+    });
+    return count === 0 ? null : this.leer(id);
   }
 
   async crear(dto: CrearRepuesto): Promise<Result<RepuestoInventario, ErrorInventario>> {
     try {
-      const fila = await this.prisma.repuesto.create({
-        data: {
-          ...dto,
-          tallerId: ContextoTaller.actual(),
-          marca: dto.marca ?? null,
-          vidaKm: dto.vidaKm ?? null,
-          vidaDias: dto.vidaDias ?? null,
-        },
+      return await this.prisma.$transaction(async (tx) => {
+        await turnoDeCodigos(tx);
+        if (await conCodigo(tx, dto.sku)) return Result.fail('SKU_DUPLICADO');
+        const fila = await tx.repuesto.create({
+          data: {
+            ...dto,
+            tallerId: ContextoTaller.actual(),
+            marca: dto.marca ?? null,
+            vidaKm: dto.vidaKm ?? null,
+            vidaDias: dto.vidaDias ?? null,
+          },
+          include: CON_CODIGOS,
+        });
+        return Result.ok(aRepuesto(fila));
       });
-      return Result.ok(aRepuesto(fila));
     } catch (error) {
       if ((error as { code?: string }).code === 'P2002') return Result.fail('SKU_DUPLICADO');
       throw error;
@@ -181,23 +271,30 @@ export class PrismaInventario implements InventarioRepositorio {
     filas: readonly FilaInventario[],
     simular: boolean,
   ): Promise<ResultadoImportacion> {
-    const actuales = await this.prisma.repuesto.findMany({
-      where: { sku: { in: filas.map((f) => f.sku) } },
-      select: { id: true, sku: true, stock: true },
-    });
-    const plan = planearImportacion(
-      filas,
-      new Map(actuales.map((r) => [r.sku, { id: r.id, stock: Number(r.stock) }])),
-    );
-    const resumen = {
-      nuevos: plan.nuevos.length,
-      actualizados: plan.actualizados.length,
-      errores: [...plan.errores],
-    };
-    if (simular || plan.errores.length > 0) return { guardado: false, ...resumen };
+    return this.prisma.$transaction(
+      async (tx): Promise<ResultadoImportacion> => {
+        // El plan se hace con el turno tomado: nadie agrega un código mientras se crea el repuesto.
+        if (!simular) await turnoDeCodigos(tx);
+        const actuales = await tx.repuesto.findMany({
+          where: { sku: { in: filas.map((f) => f.sku) } },
+          select: { id: true, sku: true, stock: true },
+        });
+        const adicionales = await tx.codigoRepuesto.findMany({
+          where: { codigo: { in: filas.map((f) => f.sku) } },
+          select: { codigo: true, repuesto: { select: { nombre: true } } },
+        });
+        const plan = planearImportacion(
+          filas,
+          new Map(actuales.map((r) => [r.sku, { id: r.id, stock: Number(r.stock) }])),
+          new Map(adicionales.map(({ codigo, repuesto }) => [codigo, repuesto.nombre])),
+        );
+        const resumen = {
+          nuevos: plan.nuevos.length,
+          actualizados: plan.actualizados.length,
+          errores: [...plan.errores],
+        };
+        if (simular || plan.errores.length > 0) return { guardado: false, ...resumen };
 
-    await this.prisma.$transaction(
-      async (tx) => {
         for (const f of plan.nuevos) {
           const { id } = await tx.repuesto.create({
             data: {
@@ -249,10 +346,10 @@ export class PrismaInventario implements InventarioRepositorio {
             datos: { nuevos: resumen.nuevos, actualizados: resumen.actualizados },
           },
         });
+        return { guardado: true, ...resumen };
       },
       { timeout: TIEMPO_CARGA_MS },
     );
-    return { guardado: true, ...resumen };
   }
 
   async kardex(repuestoId: string): Promise<Result<MovimientoKardex[], ErrorInventario>> {

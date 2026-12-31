@@ -120,6 +120,38 @@ describe('Garantías al abrir una orden (integración)', () => {
     );
   });
 
+  it('da lo que el mecánico anotó al poner cada pieza, sin lo reemplazado ni lo que no tiene km', async () => {
+    const { ordenId } = await prisma.repuestoInstalado.findFirstOrThrow({ where: { motoId } });
+    const poner = (descripcion: string, vidaKm: number | null, reemplazadoEn: Date | null = null) =>
+      prisma.repuestoInstalado.create({
+        data: {
+          tallerId,
+          motoId,
+          ordenId,
+          descripcion,
+          marca: 'Lubrio',
+          kmInstalacion: 12_000,
+          instaladoEn: haceDias(5),
+          vidaKm,
+          reemplazadoEn,
+        },
+      });
+    await poner('Aceite 10W40', 10_000);
+    await poner('Aceite 20W50', 2_500, haceDias(1));
+    await poner('Batería', null);
+
+    const ruta = `/motos/${motoId}/cambios-anotados`;
+    const { body } = await http().get(ruta).set('Authorization', recepcion).expect(200);
+    expect(body).toEqual([
+      { descripcion: 'Aceite 10W40', marca: 'Lubrio', kmInstalacion: 12_000, vidaKm: 10_000 },
+    ]);
+    await http().get(ruta).set('Authorization', cliente).expect(403);
+    await http()
+      .get('/motos/00000000-0000-4000-8000-000000000000/cambios-anotados')
+      .set('Authorization', recepcion)
+      .expect(404);
+  });
+
   it('el cliente no lo consulta y una moto inexistente da 404', async () => {
     await http().get(`/motos/${motoId}/garantias`).set('Authorization', cliente).expect(403);
     await http()

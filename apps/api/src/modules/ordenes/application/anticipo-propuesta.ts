@@ -153,8 +153,7 @@ export class AnticipoPropuesta {
   confirmar(
     actor: UsuarioAutenticado,
     propuestaId: string,
-    metodo: MetodoPago,
-    comprobanteKey: string,
+    pago: { metodo: MetodoPago; comprobanteKey: string; referencia?: string | undefined },
   ): Promise<Result<void, ErrorAnticipo>> {
     return this.enLaOrden(actor, propuestaId, async (propuesta, orden) => {
       const confirmada = propuesta.confirmarPago();
@@ -169,9 +168,10 @@ export class AnticipoPropuesta {
       );
       await avanzarSiNoQuedanPendientes(this.propuestas, orden, aprobada, actor.id);
       await this.propuestas.guardarAnticipo(orden, aprobada, {
-        metodo,
+        metodo: pago.metodo,
         registradoPor: actor.id,
-        comprobanteKey,
+        comprobanteKey: pago.comprobanteKey,
+        referencia: pago.referencia ?? null,
       });
       return Result.ok(undefined);
     });

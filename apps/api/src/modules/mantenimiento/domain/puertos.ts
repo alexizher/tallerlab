@@ -4,7 +4,7 @@ export {
   type TareaDiariaRepositorio,
 } from '../../../shared/domain/tarea-diaria.js';
 
-export type TipoAviso = 'REPUESTO' | 'SOAT' | 'TECNOMECANICA' | 'KM';
+export type TipoAviso = 'REPUESTO' | 'SOAT' | 'TECNOMECANICA' | 'KM' | 'REGRESO';
 
 export interface MotoARevisar extends MotoParaCalculo {
   readonly id: string;
@@ -12,6 +12,9 @@ export interface MotoARevisar extends MotoParaCalculo {
   readonly venceTecnomecanica: string | null;
   readonly instalados: readonly (Instalacion &
     VidaUtil & { readonly id: string; readonly repuesto: string })[];
+  /** Servicios que dejaron dicho cuándo volver y no se han cumplido. */
+  readonly regresos: readonly (Instalacion &
+    VidaUtil & { readonly id: string; readonly servicio: string; readonly sinCosto: boolean })[];
 }
 
 export interface AvisoNuevo {

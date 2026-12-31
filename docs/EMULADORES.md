@@ -41,6 +41,9 @@ exento de cobro, así que registra uno nuevo en http://localhost:3001 para proba
 
 Usa cualquier fecha futura y tres dígitos de seguridad. No escribas una tarjeta real.
 
+Tras un rechazo, la pantalla pide esperar 10 minutos (RN-22). Para no esperar mientras pruebas, borra
+la marca en la consola del navegador: `localStorage.removeItem('tallerlab.pago-rechazado')`.
+
 Un pago pendiente se resuelve en http://localhost:4010/pagos o con la API de control. El emulador
 manda entonces la confirmación firmada a TallerLab, como lo haría la pasarela:
 

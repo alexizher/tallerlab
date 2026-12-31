@@ -11,6 +11,8 @@ export const ACCIONES_TALLER = {
   CAMBIAR_PRECIO: 'Cambiar precio mensual',
   CAMBIAR_PLAN: 'Cambiar plan',
   AJUSTAR_LIMITES: 'Ajustar límites y funciones',
+  PERSONALIZAR_PLAN: 'Plan personalizado',
+  QUITAR_PERSONALIZADO: 'Quitar plan personalizado',
 } satisfies Record<AccionPanelTaller['tipo'], string>;
 
 /** Todo lo que puede aparecer en el historial. */

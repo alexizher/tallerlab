@@ -12,10 +12,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatoPesos } from '@/lib/formato';
 import { ACCIONES_TALLER } from './acciones';
-import { CamposAjustes } from './campos-limites';
+import { CamposAjustes, CamposLimites } from './campos-limites';
 import { useNombresPlan } from './catalogo-contexto';
-import { CLASE_SELECT, ESTADOS, FECHA, textoError } from './comun';
-import { leerAjustes } from './formularios';
+import { CLASE_SELECT, ESTADOS, FECHA, FUNCIONES, textoError, tope } from './comun';
+import { leerAjustes, leerLimites } from './formularios';
 
 export function AccionesTaller({
   ficha,
@@ -39,9 +39,15 @@ export function AccionesTaller({
   const cambiarPrecio = tipo === 'CAMBIAR_PRECIO';
   const cambiarPlan = tipo === 'CAMBIAR_PLAN';
   const ajustar = tipo === 'AJUSTAR_LIMITES';
+  const personalizar = tipo === 'PERSONALIZAR_PLAN';
   const nombres = useNombresPlan();
   const { pruebaVigente } = ficha;
-  if (ficha.taller.estado === 'SUSPENDIDO') return null;
+  if (ficha.taller.estado === 'SUSPENDIDO')
+    return (
+      <p className="rounded-xl border bg-card p-4 text-sm sm:p-5">
+        El taller está suspendido y no admite cambios de suscripción desde el panel.
+      </p>
+    );
 
   function revisar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -59,6 +65,7 @@ export function AccionesTaller({
       ...(conceder ? { hasta: vencimiento?.toISOString() ?? null } : {}),
       ...(cambiarPlan ? { plan: f.get('plan'), cuando: f.get('cuando') } : {}),
       ...(ajustar ? { ajustes: leerAjustes(f) } : {}),
+      ...(personalizar ? { limites: leerLimites(f), valorCop: Number(valorCop) } : {}),
       ...(cambiarPrecio ? { valorCop: valorCop === '' ? null : Number(valorCop) } : {}),
     });
     if (!datos.success) {
@@ -90,7 +97,7 @@ export function AccionesTaller({
   }
 
   return (
-    <section className="space-y-3 rounded-lg border p-4">
+    <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
       <h3 className="font-heading text-lg font-semibold">Cambiar suscripción o acceso</h3>
       <form ref={formularioActivo} onSubmit={revisar} className="space-y-3">
         <fieldset disabled={porConfirmar !== null} className="grid gap-3 sm:grid-cols-2">
@@ -110,6 +117,16 @@ export function AccionesTaller({
                 <option value="CAMBIAR_ACCESO">{ACCIONES_TALLER.CAMBIAR_ACCESO}</option>
               </optgroup>
               <optgroup label="Suscripción">
+                <option value="PERSONALIZAR_PLAN">
+                  {ficha.taller.personalizado
+                    ? 'Cambiar plan personalizado'
+                    : 'Crear plan personalizado'}
+                </option>
+                {ficha.taller.personalizado && (
+                  <option value="QUITAR_PERSONALIZADO">
+                    {ACCIONES_TALLER.QUITAR_PERSONALIZADO}
+                  </option>
+                )}
                 <option value="CAMBIAR_PLAN">{ACCIONES_TALLER.CAMBIAR_PLAN}</option>
                 <option value="AJUSTAR_LIMITES">{ACCIONES_TALLER.AJUSTAR_LIMITES}</option>
                 <option value="CAMBIAR_PRECIO">{ACCIONES_TALLER.CAMBIAR_PRECIO}</option>
@@ -153,7 +170,7 @@ export function AccionesTaller({
             </div>
           )}
           {usaDias && (
-            <label className="space-y-1 text-sm">
+            <label className="flex flex-col gap-1 text-sm">
               <span>Días</span>
               <Input name="dias" type="number" min={1} max={365} required />
             </label>
@@ -187,6 +204,22 @@ export function AccionesTaller({
               </label>
             </>
           )}
+          {personalizar && (
+            <>
+              <label className="flex flex-col gap-1 text-sm sm:col-span-2">
+                <span>Valor mensual en COP</span>
+                <Input
+                  name="valorCop"
+                  type="number"
+                  min={1}
+                  max={100_000_000}
+                  defaultValue={ficha.precioMensualCop}
+                  required
+                />
+              </label>
+              <CamposLimites plan={ficha.limites.efectivos} />
+            </>
+          )}
           {ajustar && <CamposAjustes limites={ficha.limites} />}
           {conceder && (
             <label className="flex flex-col gap-1 text-sm">
@@ -202,13 +235,13 @@ export function AccionesTaller({
             </label>
           )}
           {conceder && temporal && (
-            <label className="space-y-1 text-sm">
+            <label className="flex flex-col gap-1 text-sm">
               <span>Fin de la gratuidad (hora local)</span>
               <Input name="hasta" type="datetime-local" required />
             </label>
           )}
           {cambiarPrecio && (
-            <label className="space-y-1 text-sm">
+            <label className="flex flex-col gap-1 text-sm">
               <span>Precio mensual en COP</span>
               <Input
                 name="valorCop"
@@ -221,7 +254,7 @@ export function AccionesTaller({
               />
             </label>
           )}
-          <label className="space-y-1 text-sm sm:col-span-2">
+          <label className="flex flex-col gap-1 text-sm sm:col-span-2">
             <span>Motivo</span>
             <Input name="motivo" minLength={3} maxLength={500} required />
           </label>
@@ -288,6 +321,32 @@ function EfectoAccion({
         Tarifa mensual de <strong>{formatoPesos(ficha.precioMensualCop)} COP</strong> a{' '}
         <strong>{formatoPesos(accion.valorCop ?? ficha.precioPlanCop)} COP</strong>. Se usará al
         generar un cobro nuevo.
+      </p>
+    );
+  }
+  if (accion.tipo === 'PERSONALIZAR_PLAN') {
+    const { usuarios, bahias, whatsappMes, funciones } = accion.limites;
+    return (
+      <div className="space-y-2 text-sm">
+        <p>
+          <strong>{formatoPesos(accion.valorCop)} COP al mes</strong> desde el siguiente cobro que
+          se genere. Los límites y funciones rigen al guardar y no cambian con el plan.
+        </p>
+        <p>
+          Usuarios: {tope(usuarios)} · Bahías: {tope(bahias)} · WhatsApp: {whatsappMes} al mes
+        </p>
+        <p>
+          Funciones: {funciones.map((funcion) => FUNCIONES[funcion]).join(', ') || 'ninguna extra'}
+        </p>
+      </div>
+    );
+  }
+  if (accion.tipo === 'QUITAR_PERSONALIZADO') {
+    return (
+      <p className="text-sm">
+        El taller vuelve a los límites y funciones del plan {nombres[ficha.taller.plan]} al guardar,
+        y a su tarifa de <strong>{formatoPesos(ficha.precioPlanCop)} COP</strong> en el siguiente
+        cobro que se genere.
       </p>
     );
   }

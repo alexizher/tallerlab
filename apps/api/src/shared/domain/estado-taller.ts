@@ -1,3 +1,5 @@
+import { fechaColombia, instanteColombia } from './hora-colombia.js';
+
 export type EstadoTaller = 'PRUEBA' | 'ACTIVO' | 'SOLO_LECTURA' | 'SUSPENDIDO';
 
 /** Lo que `estadoEfectivo` necesita saber del taller. */
@@ -49,4 +51,16 @@ export const PERIODOS_PAGADOS = Symbol('PeriodosPagados');
 /** El primer intento de renovación se programa tres días antes del fin del periodo. */
 export function fechaDeRenovacion(coberturaHasta: Date): Date {
   return new Date(coberturaHasta.getTime() - 3 * 86_400_000);
+}
+
+/** Hora de Colombia desde la que corre el cobro, una vez al día. */
+export const HORA_COBRO = 7;
+
+/** Corrida diaria que hará el cobro: la primera a partir de la fecha de renovación. */
+export function corridaQueCobra(renovacion: Date): Date {
+  const corrida = instanteColombia(
+    fechaColombia(renovacion),
+    `${String(HORA_COBRO).padStart(2, '0')}:00`,
+  );
+  return corrida >= renovacion ? corrida : new Date(corrida.getTime() + 86_400_000);
 }

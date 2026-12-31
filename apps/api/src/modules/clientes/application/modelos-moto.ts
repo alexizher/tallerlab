@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ModeloMoto } from '@tallerlab/contracts';
+import type { ModeloSugerido } from '@tallerlab/contracts';
 import { unirCatalogo } from '../domain/catalogo-modelos.js';
 import { CATALOGO_MODELOS, type CatalogoModelos } from '../domain/puertos.js';
 
@@ -8,7 +8,12 @@ import { CATALOGO_MODELOS, type CatalogoModelos } from '../domain/puertos.js';
 export class ModelosMoto {
   constructor(@Inject(CATALOGO_MODELOS) private readonly catalogo: CatalogoModelos) {}
 
-  async listar(): Promise<ModeloMoto[]> {
+  /** Solo los conocidos por todos: nada de lo que registró el taller. */
+  publicos(): Promise<readonly ModeloSugerido[]> {
+    return this.catalogo.conocidos();
+  }
+
+  async listar(): Promise<ModeloSugerido[]> {
     const [conocidos, registrados] = await Promise.all([
       this.catalogo.conocidos(),
       this.catalogo.registrados(),

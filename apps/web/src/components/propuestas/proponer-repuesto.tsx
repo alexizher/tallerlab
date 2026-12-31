@@ -20,9 +20,16 @@ import { Campo } from '@/components/configuracion/campo';
 import { Button } from '@/components/ui/button';
 import { useCola } from '@/lib/cola';
 import { BuscarEnCatalogo } from './buscar-en-catalogo';
+import { EscanerCodigo } from '@/components/taller/escaner-codigo';
+import { conCodigo, enFrase, piezaDelCatalogo } from '@/lib/codigos';
 import { reducirImagenes } from '@/lib/reducir-imagen';
 import { useSesion } from '@/lib/sesion';
 import { CamposVida, leerVida } from './campos-vida';
+import { CobrosAnteriores } from './cobros-anteriores';
+import { MotivoDeFicha } from './motivo-de-ficha';
+import type { PiezaDeFicha } from './sugerencias';
+import { SugerenciasPieza } from './sugerencias-pieza';
+import { SugerenciasTrabajo } from './sugerencias-trabajo';
 
 const MAX_DESCRIPCION = 120;
 const SIN_CAMBIO = { vidaKm: null, vidaTiempo: null, vidaUnidad: 'DIAS' } satisfies Pick<
@@ -32,7 +39,7 @@ const SIN_CAMBIO = { vidaKm: null, vidaTiempo: null, vidaUnidad: 'DIAS' } satisf
 
 /** Lo que llena una pieza del catálogo: el nombre del inventario si lo tiene, si no el del PDF. */
 export function datosDePieza(pieza: PiezaSugerida) {
-  const delCatalogo = `${pieza.descripcion.charAt(0)}${pieza.descripcion.slice(1).toLowerCase()} (${pieza.codigo})`;
+  const delCatalogo = `${enFrase(pieza.descripcion)} (${pieza.codigo})`;
   return {
     descripcion: (pieza.repuesto?.nombre ?? delCatalogo).slice(0, MAX_DESCRIPCION),
     cantidad: String(pieza.cantidad),
@@ -44,11 +51,13 @@ export function datosDePieza(pieza: PiezaSugerida) {
 export function ProponerRepuesto({
   ordenId,
   motoId,
+  km,
   version,
   alProponer,
 }: {
   ordenId: string;
   motoId: string;
+  km: number;
   version: number;
   alProponer: () => void;
 }) {
@@ -63,10 +72,15 @@ export function ProponerRepuesto({
   const esManoObra = tipo === 'MANO_OBRA';
   const [catalogo, setCatalogo] = useState(false);
   const [descripcion, setDescripcion] = useState('');
+  /** Lo último que se escogió de una lista: mientras no se cambie, no se vuelve a sugerir. */
+  const [elegida, setElegida] = useState('');
+  const [marca, setMarca] = useState('');
+  const [motivo, setMotivo] = useState('');
   const [cantidad, setCantidad] = useState('1');
   const [precio, setPrecio] = useState('');
   const [repuestoId, setRepuestoId] = useState<string | null>(null);
   const [pagoAnticipado, setPagoAnticipado] = useState(false);
+  const [piezaEnTaller, setPiezaEnTaller] = useState(false);
   const [procedencia, setProcedencia] = useState<ProcedenciaRepuesto>('COMPRADO_FUERA');
   const [vida, setVida] =
     useState<Pick<VidaRepuestoOrden, 'vidaKm' | 'vidaTiempo' | 'vidaUnidad'>>(SIN_CAMBIO);
@@ -77,34 +91,65 @@ export function ProponerRepuesto({
 
   function cambiarProcedencia(valor: ProcedenciaRepuesto) {
     setProcedencia(valor);
+    setPiezaEnTaller(false);
     setRepuestoId(null);
     setResultados(null);
     setCatalogo(false);
+  }
+
+  function escribir(nombre: string) {
+    const texto = nombre.slice(0, MAX_DESCRIPCION);
+    setDescripcion(texto);
+    setElegida(texto);
+  }
+
+  /** Borrar el nombre borra lo que se llenó con él: la siguiente pieza no hereda marca ni vida. */
+  function cambiarDescripcion(texto: string) {
+    setDescripcion(texto);
+    if (texto) return;
+    setElegida('');
+    setMarca('');
     setVida(SIN_CAMBIO);
+    setMotivo('');
+  }
+
+  function usarFicha(pieza: PiezaDeFicha) {
+    escribir(pieza.nombre);
+    setMarca(pieza.marca ?? '');
+    setVida({ ...SIN_CAMBIO, vidaKm: pieza.vidaKm });
   }
 
   function usarInventario(
-    pieza: Pick<RepuestoInventario, 'id' | 'nombre' | 'precioVenta' | 'vidaKm' | 'vidaDias'>,
+    pieza: Pick<RepuestoInventario, 'id' | 'nombre' | 'precioVenta' | 'vidaKm' | 'vidaDias'> & {
+      readonly marca?: string | null;
+    },
   ) {
-    setProcedencia('INVENTARIO');
-    setDescripcion(pieza.nombre.slice(0, MAX_DESCRIPCION));
-    setPrecio(String(pieza.precioVenta));
-    setRepuestoId(pieza.id);
+    escribir(pieza.nombre);
+    // Si la trae el cliente sirven el nombre y la vida; ni el precio ni el stock son del taller.
+    if (delCliente) {
+      setMarca(pieza.marca ?? '');
+    } else {
+      setProcedencia('INVENTARIO');
+      setPrecio(String(pieza.precioVenta));
+      setRepuestoId(pieza.id);
+    }
     setVida({ vidaKm: pieza.vidaKm, vidaTiempo: pieza.vidaDias, vidaUnidad: 'DIAS' });
     setResultados(null);
     setCatalogo(false);
   }
 
+  const consultarInventario = (texto: string) =>
+    api(`/inventario/repuestos?q=${encodeURIComponent(texto.trim())}`, z.array(repuestoInventario));
+
   async function buscarInventario() {
     setBuscando(true);
     setError(null);
     try {
-      setResultados(
-        await api(
-          `/inventario/repuestos?q=${encodeURIComponent(busqueda.trim())}`,
-          z.array(repuestoInventario),
-        ),
-      );
+      const encontrados = await consultarInventario(busqueda);
+      // Un lector USB escribe el código y Enter: si es de un repuesto, no hay nada que escoger.
+      const exacto = conCodigo(encontrados, busqueda);
+      if (exacto) usarInventario(exacto);
+      else setResultados(encontrados);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo consultar el inventario');
     } finally {
@@ -118,13 +163,32 @@ export function ProponerRepuesto({
       setCantidad(String(pieza.cantidad));
       return;
     }
-    cambiarProcedencia('COMPRADO_FUERA');
+    if (!delCliente) cambiarProcedencia('COMPRADO_FUERA');
     const datos = datosDePieza(pieza);
-    setDescripcion(datos.descripcion);
+    escribir(datos.descripcion);
+    setMarca('');
+    setVida(SIN_CAMBIO);
     setCantidad(datos.cantidad);
     setPrecio(datos.precio);
     setRepuestoId(datos.repuestoId);
     setCatalogo(false);
+  }
+
+  /** Con la cámara: primero el inventario del taller y, si no está, el catálogo de partes. */
+  async function escaneado(codigo: string) {
+    setBuscando(true);
+    setError(null);
+    try {
+      const repuesto = conCodigo(await consultarInventario(codigo), codigo);
+      if (repuesto) return usarInventario(repuesto);
+      const pieza = await piezaDelCatalogo(api, codigo);
+      if (pieza) return usarPieza({ ...pieza, ref: '', cantidad: 1, repuesto: null });
+      setError(`El código ${codigo} no está en el inventario ni en el catálogo de partes.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo buscar el código leído.');
+    } finally {
+      setBuscando(false);
+    }
   }
 
   async function enviar(formulario: FormData) {
@@ -136,7 +200,7 @@ export function ProponerRepuesto({
       : {
           procedencia,
           repuestoId: repuestoId ?? undefined,
-          marca: procedencia === 'INVENTARIO' ? undefined : formulario.get('marca'),
+          marca: procedencia === 'INVENTARIO' ? undefined : marca.trim() || undefined,
           vida: leerVida(formulario),
         };
     const linea = {
@@ -153,8 +217,9 @@ export function ProponerRepuesto({
         const propuesta = nuevaPropuesta.parse({
           ...linea,
           tipo,
-          motivo: String(formulario.get('motivo') ?? '').trim(),
+          motivo: motivo.trim(),
           requierePagoAnticipado: pagoAnticipado && !esManoObra && !delCliente,
+          piezaEnTaller: piezaEnTaller && delCliente,
         });
         const datos = new FormData();
         datos.append('datos', JSON.stringify(propuesta));
@@ -169,10 +234,13 @@ export function ProponerRepuesto({
       }
       setModo(null);
       setFotos([]);
-      setDescripcion('');
+      escribir('');
+      setMarca('');
+      setMotivo('');
       setCantidad('1');
       setPrecio('');
       cambiarProcedencia('COMPRADO_FUERA');
+      setVida(SIN_CAMBIO);
       setPagoAnticipado(false);
       alProponer();
     } catch (e) {
@@ -266,7 +334,7 @@ export function ProponerRepuesto({
         <div className="flex flex-col gap-2 sm:col-span-2">
           <div className="flex items-end gap-2">
             <Campo
-              etiqueta="Nombre o SKU"
+              etiqueta="Nombre o código"
               name="buscarInventario"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
@@ -302,24 +370,29 @@ export function ProponerRepuesto({
           ))}
         </div>
       )}
-      {!esManoObra && !delCliente && (
+      {!esManoObra && (
         <div className="flex flex-col gap-2 sm:col-span-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="self-start"
-            aria-expanded={catalogo}
-            onClick={() => setCatalogo((v) => !v)}
-          >
-            {catalogo ? 'Cerrar el catálogo' : 'Buscar en el catálogo de partes'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              aria-expanded={catalogo}
+              onClick={() => setCatalogo((v) => !v)}
+            >
+              {catalogo ? 'Cerrar el catálogo' : 'Buscar en el catálogo de partes'}
+            </Button>
+            <EscanerCodigo
+              alLeer={(codigo) => void escaneado(codigo)}
+              etiqueta="Leer el código del repuesto"
+            />
+          </div>
           {catalogo && <BuscarEnCatalogo motoId={motoId} alElegir={usarPieza} />}
         </div>
       )}
       <Campo
         etiqueta={esManoObra ? 'Qué trabajo' : 'Qué se necesita'}
         value={descripcion}
-        onChange={(e) => setDescripcion(e.target.value)}
+        onChange={(e) => cambiarDescripcion(e.target.value)}
         readOnly={!esManoObra && procedencia === 'INVENTARIO'}
         maxLength={MAX_DESCRIPCION}
         name="descripcion"
@@ -328,8 +401,37 @@ export function ProponerRepuesto({
         minLength={3}
         className="sm:col-span-2"
       />
+      {esManoObra && (descripcion !== elegida || !descripcion) && (
+        <SugerenciasTrabajo motoId={motoId} texto={descripcion} alElegir={escribir} />
+      )}
+      {!esManoObra && procedencia !== 'INVENTARIO' && (descripcion !== elegida || !descripcion) && (
+        <SugerenciasPieza
+          motoId={motoId}
+          texto={descripcion}
+          alElegirFicha={usarFicha}
+          alElegirInventario={usarInventario}
+          alElegirCatalogo={usarPieza}
+        />
+      )}
+      {(esManoObra || procedencia !== 'INVENTARIO') && (
+        <CobrosAnteriores
+          motoId={motoId}
+          tipo={tipo}
+          descripcion={descripcion}
+          alElegirPrecio={delCliente || precio ? undefined : (valor) => setPrecio(String(valor))}
+          alElegirMarca={esManoObra || marca ? undefined : setMarca}
+        />
+      )}
       {!esManoObra && procedencia !== 'INVENTARIO' && (
-        <Campo etiqueta="Marca" name="marca" maxLength={80} required />
+        <Campo
+          etiqueta="Marca"
+          ayuda={delCliente ? 'Déjala vacía si no se ve en la pieza.' : undefined}
+          name="marca"
+          maxLength={80}
+          value={marca}
+          onChange={(e) => setMarca(e.target.value)}
+          required={!delCliente}
+        />
       )}
       <Campo
         etiqueta="Cantidad"
@@ -360,7 +462,7 @@ export function ProponerRepuesto({
           <p className="basis-full text-sm text-muted-foreground">
             Deja vacíos los kilómetros y el tiempo si no requiere cambio programado.
           </p>
-          <CamposVida key={repuestoId ?? procedencia} vida={vida} />
+          <CamposVida key={elegida} vida={vida} />
         </fieldset>
       )}
       {delCliente && <p className="text-sm sm:col-span-2">{GARANTIA_INSTALACION}</p>}
@@ -372,6 +474,9 @@ export function ProponerRepuesto({
           <textarea
             id="motivo"
             name="motivo"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            maxLength={500}
             required={!esManoObra}
             minLength={esManoObra ? undefined : 5}
             rows={3}
@@ -379,6 +484,31 @@ export function ProponerRepuesto({
             className="rounded-md border border-input bg-transparent px-3 py-2 text-sm"
           />
         </div>
+      )}
+      {!directa && !esManoObra && (
+        <MotivoDeFicha
+          motoId={motoId}
+          km={km}
+          descripcion={descripcion}
+          motivo={motivo}
+          alElegir={setMotivo}
+        />
+      )}
+      {!directa && delCliente && (
+        <label className="flex cursor-pointer items-start gap-3 rounded-md bg-muted p-3 text-sm sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={piezaEnTaller}
+            onChange={(e) => setPiezaEnTaller(e.target.checked)}
+            className="mt-0.5 size-5"
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium">La pieza ya está en el taller</span>
+            <span className="text-muted-foreground">
+              Si no la marcas, la orden espera hasta que el cliente la entregue.
+            </span>
+          </span>
+        </label>
       )}
       {!directa && !esManoObra && !delCliente && (
         <label className="flex cursor-pointer items-start gap-3 rounded-md bg-muted p-3 text-sm sm:col-span-2">

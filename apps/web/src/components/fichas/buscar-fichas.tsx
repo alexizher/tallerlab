@@ -2,16 +2,23 @@
 
 import {
   type FichaResumen,
-  type FichaTecnica,
   fichaResumen,
-  fichaTecnica,
+  type OrdenEnTablero,
+  ordenEnTablero,
 } from '@tallerlab/contracts';
-import { useEffect, useState } from 'react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
 import { z } from 'zod';
+import { Placa } from '@/components/placa';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ESTADO } from '@/lib/estados-orden';
 import { useSesion } from '@/lib/sesion';
-import { VistaFicha } from './ficha-tecnica';
+import { porMarca } from './agrupar';
+import { FichaAbierta } from './ficha-abierta';
+import { direccionDeFicha, leerUbicacion, type UbicacionFicha } from './ubicacion';
 
 const plano = (t: string) =>
   t
@@ -25,70 +32,168 @@ export function coincide(ficha: FichaResumen, busqueda: string): boolean {
   return plano([ficha.marca, ficha.modelo, ...ficha.variantes].join(' ')).includes(q);
 }
 
-export function BuscarFichas() {
+const TITULO = 'font-heading text-2xl font-semibold';
+
+/** Las motos que están en el taller: la ficha que se busca casi siempre es la de una de ellas. */
+function EnElTaller() {
   const { api } = useSesion();
-  const [fichas, setFichas] = useState<readonly FichaResumen[]>([]);
+  const [ordenes, setOrdenes] = useState<readonly OrdenEnTablero[]>([]);
+  useEffect(() => {
+    // Sin las órdenes el buscador sigue sirviendo: se omite la lista.
+    api('/ordenes', z.array(ordenEnTablero)).then(setOrdenes, () => setOrdenes([]));
+  }, [api]);
+  if (ordenes.length === 0) return null;
+  return (
+    <section aria-label="En el taller ahora" className="flex flex-col gap-2">
+      <h2 className={TITULO}>En el taller ahora</h2>
+      <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2 xl:grid-cols-3">
+        {ordenes.map((o) => (
+          <li key={o.id}>
+            <Link
+              href={direccionDeFicha({ orden: o.id })}
+              className="flex min-h-19 items-center gap-3 rounded-xl bg-card px-3.5 py-2 active:bg-accent"
+            >
+              <Placa placa={o.placa} className="shrink-0 text-2xl" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-heading text-xl font-medium">
+                  {o.servicio}
+                </span>
+                <span className="block text-sm text-muted-foreground">
+                  {ESTADO[o.estado].taller}
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ModelosDeMarca({
+  marca,
+  fichas,
+}: {
+  readonly marca: string;
+  readonly fichas: readonly FichaResumen[];
+}) {
+  return (
+    <section aria-label={marca} className="flex flex-col gap-2">
+      <h2 className={TITULO}>{marca}</h2>
+      <ul className="grid gap-px overflow-hidden rounded-xl bg-border md:grid-cols-2 lg:grid-cols-3">
+        {fichas.map((f) => (
+          <li key={f.id} className="bg-card">
+            <Link
+              href={direccionDeFicha({ ficha: f.id })}
+              className="flex min-h-16 items-center justify-between gap-3 px-4 font-heading text-2xl font-medium active:bg-accent"
+            >
+              {f.modelo}
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Buscador() {
+  const { api } = useSesion();
+  const [fichas, setFichas] = useState<readonly FichaResumen[] | null>(null);
   const [busqueda, setBusqueda] = useState('');
-  const [elegida, setElegida] = useState<FichaTecnica | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [marca, setMarca] = useState<string | null>(null);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
-    api('/catalogos/fichas', z.array(fichaResumen)).then(setFichas, () =>
-      setError('No se pudieron cargar las fichas.'),
-    );
+    api('/catalogos/fichas', z.array(fichaResumen)).then(setFichas, () => setError(true));
   }, [api]);
 
-  const lista = fichas.filter((f) => coincide(f, busqueda));
-
-  async function abrir(f: FichaResumen) {
-    try {
-      setElegida(await api(`/catalogos/fichas/${f.id}`, fichaTecnica));
-      setError(null);
-    } catch {
-      setError('No se pudo abrir esa ficha.');
-    }
-  }
+  const marcas = porMarca(fichas ?? []);
+  const buscando = plano(busqueda) !== '';
+  const encontradas = buscando
+    ? porMarca((fichas ?? []).filter((f) => coincide(f, busqueda)))
+    : marcas.filter(([m]) => m === marca);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <h1 className="font-heading text-3xl font-semibold">Fichas técnicas</h1>
-      <p className="text-muted-foreground">
-        Aceite, bujía, válvulas, llantas, torques y mantenimiento de cada modelo, con la página del
-        manual de donde sale cada dato.
-      </p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="buscar-ficha">Modelo</Label>
         <Input
           id="buscar-ficha"
           type="search"
-          placeholder="NS 200, QTR 125, Vento..."
+          placeholder="190, NS 200, GN"
           value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
+          onChange={(e) => {
+            setBusqueda(e.target.value);
+            setMarca(null);
+          }}
+          className="h-14 bg-card text-xl md:text-xl"
         />
       </div>
       {error && (
         <p role="alert" className="text-destructive">
-          {error}
+          No se pudieron cargar las fichas. Revisa la conexión y vuelve a intentarlo.
         </p>
       )}
-      <ul className="flex flex-wrap gap-2">
-        {lista.map((f) => (
-          <li key={f.id}>
-            <button
-              type="button"
-              aria-pressed={
-                elegida !== null && elegida.modelo === f.modelo && elegida.marca === f.marca
-              }
-              onClick={() => void abrir(f)}
-              className="rounded-lg bg-card px-3 py-2 text-left aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            >
-              <span className="block text-xs opacity-70">{f.marca}</span>
-              <span className="font-semibold">{f.modelo}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {elegida && <VistaFicha ficha={elegida} />}
+      {!error && !fichas && <p className="text-muted-foreground">Cargando…</p>}
+      {!buscando && marca === null && (
+        <>
+          <EnElTaller />
+          {marcas.length > 0 && (
+            <section aria-label="Marcas" className="flex flex-col gap-2">
+              <h2 className={TITULO}>Por marca</h2>
+              <ul className="grid grid-cols-3 gap-2 md:grid-cols-5">
+                {marcas.map(([m]) => (
+                  <li key={m}>
+                    <button
+                      type="button"
+                      onClick={() => setMarca(m)}
+                      className="min-h-17 w-full rounded-xl bg-card px-1 font-heading text-2xl leading-tight font-medium active:bg-accent"
+                    >
+                      {m}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+      {!buscando && marca !== null && (
+        <button
+          type="button"
+          onClick={() => setMarca(null)}
+          className="flex min-h-13 items-center gap-1.5 self-start rounded-lg bg-accent px-4 text-lg font-medium text-primary"
+        >
+          <ArrowLeft aria-hidden className="size-5" />
+          Todas las marcas
+        </button>
+      )}
+      {encontradas.map(([m, modelos]) => (
+        <ModelosDeMarca key={m} marca={m} fichas={modelos} />
+      ))}
+      {buscando && fichas && encontradas.length === 0 && (
+        <p role="status">No hay ficha de ese modelo. Prueba solo con el número, por ejemplo 200.</p>
+      )}
     </div>
+  );
+}
+
+export function BuscarFichas() {
+  const ubicacion = leerUbicacion(useSearchParams());
+  // Cambiar de parte no llena el historial: "atrás" sale de la ficha con un solo toque.
+  const reemplazar = useCallback(
+    (destino: UbicacionFicha) => window.history.replaceState(null, '', direccionDeFicha(destino)),
+    [],
+  );
+  if (!ubicacion.ficha && !ubicacion.orden) return <Buscador />;
+  return (
+    <FichaAbierta
+      key={ubicacion.orden ?? ubicacion.ficha}
+      ubicacion={ubicacion}
+      alCambiar={reemplazar}
+    />
   );
 }

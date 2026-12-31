@@ -10,6 +10,7 @@ import {
 } from '@tallerlab/contracts';
 import { useEffect, useState, type FormEvent } from 'react';
 import { z } from 'zod';
+import { Paginacion, usePaginas } from '@/components/paginacion';
 import { Button } from '@/components/ui/button';
 import { useSesion } from '@/lib/sesion';
 
@@ -168,6 +169,7 @@ function DetalleComisiones({ reporte }: { readonly reporte: ReporteComisiones })
     string,
     { nombre: string; comision: number; manoObra: number; ordenes: Set<string> }
   >();
+  const { visibles, paginacion } = usePaginas(reporte.movimientos);
   for (const m of reporte.movimientos) {
     const total = totales.get(m.mecanicoId) ?? {
       nombre: m.mecanico,
@@ -203,7 +205,7 @@ function DetalleComisiones({ reporte }: { readonly reporte: ReporteComisiones })
             ))}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="tabla-apilada w-full text-left text-sm">
               <thead>
                 <tr className="border-b">
                   <th className="p-2">Fecha</th>
@@ -215,22 +217,33 @@ function DetalleComisiones({ reporte }: { readonly reporte: ReporteComisiones })
                 </tr>
               </thead>
               <tbody>
-                {reporte.movimientos.map((m, indice) => (
+                {visibles.map((m, indice) => (
                   <tr key={`${m.lineaId}-${indice}`} className="border-b">
-                    <td className="p-2">{fecha(m.fecha)}</td>
-                    <td className="p-2">{m.numeroOrden}</td>
-                    <td className="p-2">{m.mecanico}</td>
-                    <td className="p-2">
+                    <td data-etiqueta="Fecha" className="p-2">
+                      {fecha(m.fecha)}
+                    </td>
+                    <td data-etiqueta="Orden" className="p-2">
+                      {m.numeroOrden}
+                    </td>
+                    <td data-etiqueta="Mecánico" className="p-2">
+                      {m.mecanico}
+                    </td>
+                    <td data-etiqueta="Servicio" className="p-2">
                       {m.descripcion}
                       {m.tipo === 'DEVOLUCION' && ' (devolución)'}
                     </td>
-                    <td className="p-2">{moneda.format(m.manoObra)}</td>
-                    <td className="p-2">{moneda.format(m.comision)}</td>
+                    <td data-etiqueta="Mano de obra" className="p-2">
+                      {moneda.format(m.manoObra)}
+                    </td>
+                    <td data-etiqueta="Comisión" className="p-2">
+                      {moneda.format(m.comision)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <Paginacion nombre="Páginas de comisiones" {...paginacion} />
         </>
       )}
     </section>

@@ -8,3 +8,9 @@
 **/.env.*
 .git
 apps/e2e/resultados
+**/*.pem
+**/*.key
+**/*.p12
+**/*.dump
+**/*.sql.gz
+.claude

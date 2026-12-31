@@ -115,20 +115,20 @@ function Tabla({
       <table className="w-full text-left text-sm">
         <thead>
           <tr>
-            <th className="py-1">Nombre</th>
-            <th className="py-1">Órdenes</th>
-            <th className="py-1">Total</th>
-            {conCalificacion && <th className="py-1">Calificación</th>}
+            <th className="py-1 pr-3">Nombre</th>
+            <th className="py-1 pr-3">Órdenes</th>
+            <th className="py-1 pr-3">Total</th>
+            {conCalificacion && <th className="py-1 pr-3">Calificación</th>}
           </tr>
         </thead>
         <tbody>
           {grupos.map((g) => (
             <tr key={g.nombre} className="border-t">
-              <td className="py-1">{g.nombre}</td>
-              <td className="py-1">{g.ordenes}</td>
-              <td className="py-1">{formatoPesos(g.total)}</td>
+              <td className="py-1 pr-3">{g.nombre}</td>
+              <td className="py-1 pr-3">{g.ordenes}</td>
+              <td className="py-1 pr-3">{formatoPesos(g.total)}</td>
               {conCalificacion && (
-                <td className="py-1">
+                <td className="py-1 pr-3">
                   {g.calificacion === null ? (
                     <span className="text-muted-foreground">Sin encuestas</span>
                   ) : (

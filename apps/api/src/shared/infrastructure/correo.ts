@@ -1,12 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { EnviadorCorreo, MensajeCorreo as Mensaje } from '../domain/index.js';
+import { htmlDeTexto } from '../domain/correo-html.js';
 import { urlEmulador } from './config/emulador.js';
 import { ENV, type Env } from './config/env.js';
 
-/** Envía por el servicio de correo; sin llave (solo desarrollo) escribe el mensaje en el log. */
 /** Si el servicio no contesta, el envío falla y el outbox lo reintenta más tarde. */
 const LIMITE_CORREO_MS = 8000;
 
+/** Envía por el servicio de correo; sin llave (solo desarrollo) escribe el mensaje en el log. */
 @Injectable()
 export class CorreoHttp implements EnviadorCorreo {
   private readonly logger = new Logger('Correo');
@@ -29,13 +30,14 @@ export class CorreoHttp implements EnviadorCorreo {
       headers: {
         Authorization: `Bearer ${this.env.CORREO_API_KEY}`,
         'Content-Type': 'application/json',
+        ...(mensaje.claveUnica ? { 'Idempotency-Key': mensaje.claveUnica } : {}),
       },
       body: JSON.stringify({
         from: this.env.CORREO_REMITENTE,
         to: mensaje.para,
-        subject: mensaje.asunto,
+        subject: mensaje.asunto.replace(/[\r\n]+/g, ' '),
         text: mensaje.texto,
-        ...(mensaje.html ? { html: mensaje.html } : {}),
+        html: mensaje.html ?? htmlDeTexto(mensaje.asunto, mensaje.texto, this.env.APP_URL),
         ...(mensaje.responderA ? { reply_to: mensaje.responderA } : {}),
       }),
     });

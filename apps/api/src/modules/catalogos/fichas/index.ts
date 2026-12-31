@@ -1,32 +1,50 @@
 import { type FichaTecnica, fichaTecnica } from '@tallerlab/contracts';
 import { z } from 'zod';
-import { MODELOS_FICTICIOS } from './modelos.js';
-
-type ModeloFicticio = (typeof MODELOS_FICTICIOS)[number];
+import { MODELOS_FICTICIOS, type ModeloFicticio, TORQUES_POR_DEFECTO } from './modelos.js';
 
 function armarFicha(m: ModeloFicticio): unknown {
   const fuente = { archivo: `MANUAL FICTICIO ${m.marca} ${m.modelo}.pdf`, pagina: 1 };
-  const dato = (grupo: string, nombre: string, valor: string) => ({ grupo, nombre, valor, fuente });
-  const torque = (pieza: string, valor: string) => ({ pieza, valor, fuente });
-  const tarea = (cadaKm: number, texto: string) => ({ cadaKm, tarea: texto, fuente });
+  const conNota = (nota: string | undefined) => (nota ? { nota } : {});
+  const dato = (grupo: string, nombre: string, valor: string, nota?: string) => ({
+    grupo,
+    nombre,
+    valor,
+    ...conNota(nota),
+    fuente,
+  });
+  const [delantera, ...otrasDelanteras] = m.llantas.delantera;
   return {
     marca: m.marca,
     modelo: m.modelo,
     variantes: m.variantes ?? [],
     datos: [
-      dato('Motor', 'Cilindrada', `${m.cilindraje} cm3`),
+      dato('Motor', 'Cilindrada', `${m.cilindraje} cc`),
       dato('Motor', 'Refrigeración', `Por ${m.refrigeracion}`),
-      dato('Aceite de motor', 'Cantidad', `${m.aceiteMl} ml`),
-      dato('Aceite de motor', 'Tipo de aceite', '10W-40'),
-      dato('Encendido', 'Bujía', 'BUJIA-DEMO-7'),
-      dato('Llantas', 'Presión adelante', '28 psi'),
-      dato('Llantas', 'Presión atrás', '32 psi'),
+      dato('Aceite de motor', 'Capacidad en cambio', m.aceite.cantidad),
+      ...m.aceite.viscosidades.map((v) => dato('Aceite de motor', 'Viscosidad', `SAE ${v}`)),
+      dato('Bujía', 'Referencia', m.bujia),
+      dato('Bujía', 'Calibración (distancia entre electrodos)', '0,7 - 0,8 mm'),
+      dato('Llantas', 'Medida delantera', delantera ?? 'Sin dato'),
+      ...otrasDelanteras.map((medida) =>
+        dato('Llantas', 'Medida delantera (otra versión)', medida),
+      ),
+      dato('Llantas', 'Medida trasera', m.llantas.trasera),
+      dato('Llantas', 'Presión delantera', '28 PSI'),
+      dato('Llantas', 'Presión trasera', '32 PSI'),
+      dato('Frenos', 'Líquido de frenos', m.liquidoFrenos ?? 'DOT 4'),
+      ...(m.transmision ?? []).map((t) => dato('Transmisión y cadena', ...t)),
     ],
-    torques: [torque('Tapón de drenaje', '20 N·m'), torque('Eje de la rueda trasera', '80 N·m')],
+    torques: TORQUES_POR_DEFECTO.map(([pieza, valor, nota]) => ({
+      pieza,
+      valor,
+      ...conNota(nota),
+      fuente,
+    })),
     mantenimiento: [
-      tarea(3000, 'Cambiar el aceite del motor'),
-      tarea(6000, 'Revisar pastillas de freno'),
-      tarea(12000, 'Cambiar la bujía'),
+      ...(m.revisiones ?? []).flatMap(([tarea, km, nota]) =>
+        km.map((cadaKm) => ({ cadaKm, tarea, ...conNota(nota), fuente })),
+      ),
+      ...(m.intervalos ?? []).map(([tarea, cadaKm]) => ({ cadaKm, tarea, fuente })),
     ],
     ...(m.kit && { kitArrastre: { ...m.kit, fuente } }),
   };

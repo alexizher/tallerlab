@@ -36,6 +36,8 @@ export const reciboOrden = z.object({
       recibidoPor: z.string(),
       /** Bre-B: el cliente subió el comprobante de la transferencia. */
       conComprobante: z.boolean(),
+      /** Bre-B: referencia de la transferencia, si mostrador la anotó. */
+      referencia: z.string().nullable().optional(),
     }),
   ),
   /** Quien pasó la orden a entregada; null si el historial no lo guardó. */
@@ -51,5 +53,7 @@ export const reciboOrden = z.object({
       proximoCambio: z.string().nullable(),
     }),
   ),
+  /** Cuándo volver por un servicio: "Alineación: vuelve en 45 días, sin costo". */
+  regresos: z.array(z.string()).default([]),
 });
 export type ReciboOrden = z.infer<typeof reciboOrden>;

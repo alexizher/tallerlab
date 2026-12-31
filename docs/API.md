@@ -1,6 +1,6 @@
 # Rutas de la API
 
-225 rutas. Desde la web llevan el prefijo `/api`; directo a la API (puerto 3000), no.
+260 rutas. Desde la web llevan el prefijo `/api`; directo a la API (puerto 3000), no.
 Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La web la pone sola.
 "Con sesión" acepta a cualquier usuario autenticado; el caso de uso puede restringir más.
 
@@ -48,14 +48,18 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 
 [Código](../apps/api/src/modules/catalogos/http/catalogos.controller.ts)
 
-| Método | Ruta                        | Acceso                     |
-| ------ | --------------------------- | -------------------------- |
-| GET    | `/catalogos`                | ADMIN, RECEPCION, MECANICO |
-| GET    | `/catalogos/fichas`         | ADMIN, RECEPCION, MECANICO |
-| GET    | `/catalogos/fichas/moto`    | ADMIN, RECEPCION, MECANICO |
-| GET    | `/catalogos/fichas/:id`     | ADMIN, RECEPCION, MECANICO |
-| PUT    | `/catalogos/fichas/:id/kit` | ADMIN, MECANICO            |
-| GET    | `/catalogos/:id/sistemas`   | ADMIN, RECEPCION, MECANICO |
+| Método | Ruta                              | Acceso                     |
+| ------ | --------------------------------- | -------------------------- |
+| GET    | `/catalogos`                      | ADMIN, RECEPCION, MECANICO |
+| GET    | `/catalogos/piezas`               | ADMIN, RECEPCION, MECANICO |
+| GET    | `/catalogos/fichas`               | ADMIN, RECEPCION, MECANICO |
+| GET    | `/catalogos/fichas/moto`          | ADMIN, RECEPCION, MECANICO |
+| GET    | `/catalogos/fichas/moto/piezas`   | ADMIN, RECEPCION, MECANICO |
+| GET    | `/catalogos/fichas/taller/piezas` | ADMIN                      |
+| GET    | `/catalogos/fichas/:id/piezas`    | ADMIN, RECEPCION, MECANICO |
+| GET    | `/catalogos/fichas/:id`           | ADMIN, RECEPCION, MECANICO |
+| PUT    | `/catalogos/fichas/:id/kit`       | ADMIN, MECANICO            |
+| GET    | `/catalogos/:id/sistemas`         | ADMIN, RECEPCION, MECANICO |
 
 ## clientes
 
@@ -64,6 +68,7 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | Método | Ruta                             | Acceso           |
 | ------ | -------------------------------- | ---------------- |
 | GET    | `/clientes`                      | ADMIN, RECEPCION |
+| GET    | `/clientes/lista`                | ADMIN, RECEPCION |
 | GET    | `/clientes/yo`                   | CLIENTE          |
 | PATCH  | `/clientes/yo`                   | CLIENTE          |
 | GET    | `/clientes/yo/historial`         | CLIENTE          |
@@ -93,18 +98,20 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 
 [Código](../apps/api/src/modules/clientes/http/motos.controller.ts)
 
-| Método | Ruta                   | Acceso                              |
-| ------ | ---------------------- | ----------------------------------- |
-| GET    | `/motos/modelos`       | ADMIN, RECEPCION, MECANICO, CLIENTE |
-| GET    | `/motos`               | CLIENTE                             |
-| POST   | `/motos`               | CLIENTE                             |
-| GET    | `/motos/buscar`        | ADMIN, RECEPCION, MECANICO          |
-| GET    | `/motos/:id/garantias` | ADMIN, RECEPCION, MECANICO          |
-| POST   | `/motos/:id/enlace`    | ADMIN, RECEPCION                    |
-| GET    | `/motos/:id`           | Con sesión                          |
-| PATCH  | `/motos/:id`           | Con sesión                          |
-| DELETE | `/motos/:id`           | Con sesión                          |
-| POST   | `/motos/:id/dueno`     | ADMIN, RECEPCION                    |
+| Método | Ruta                          | Acceso                              |
+| ------ | ----------------------------- | ----------------------------------- |
+| GET    | `/motos/modelos/publicos`     | Pública                             |
+| GET    | `/motos/modelos`              | ADMIN, RECEPCION, MECANICO, CLIENTE |
+| GET    | `/motos`                      | CLIENTE                             |
+| POST   | `/motos`                      | CLIENTE                             |
+| GET    | `/motos/buscar`               | ADMIN, RECEPCION, MECANICO          |
+| GET    | `/motos/:id/garantias`        | ADMIN, RECEPCION, MECANICO          |
+| GET    | `/motos/:id/cambios-anotados` | ADMIN, RECEPCION, MECANICO          |
+| POST   | `/motos/:id/enlace`           | ADMIN, RECEPCION                    |
+| GET    | `/motos/:id`                  | Con sesión                          |
+| PATCH  | `/motos/:id`                  | Con sesión                          |
+| DELETE | `/motos/:id`                  | Con sesión                          |
+| POST   | `/motos/:id/dueno`            | ADMIN, RECEPCION                    |
 
 ## cobros
 
@@ -116,6 +123,7 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | GET    | `/cobros/historial`           | ADMIN  |
 | POST   | `/cobros/cancelar-renovacion` | ADMIN  |
 | POST   | `/cobros/activar-renovacion`  | ADMIN  |
+| POST   | `/cobros/preparar`            | ADMIN  |
 | POST   | `/cobros/checkout`            | ADMIN  |
 | GET    | `/cobros/estado/:bill`        | ADMIN  |
 
@@ -157,18 +165,20 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 
 [Código](../apps/api/src/modules/configuracion/http/configuracion.controller.ts)
 
-| Método | Ruta                     | Acceso          |
-| ------ | ------------------------ | --------------- |
-| GET    | `/configuracion`         | Con sesión      |
-| GET    | `/configuracion/pago`    | Pública         |
-| GET    | `/configuracion/vitrina` | Pública         |
-| PATCH  | `/configuracion`         | ADMIN           |
-| PUT    | `/configuracion/horario` | ADMIN, MECANICO |
-| PUT    | `/configuracion/qr`      | ADMIN           |
-| PUT    | `/configuracion/logo`    | ADMIN           |
-| DELETE | `/configuracion/logo`    | ADMIN           |
-| GET    | `/configuracion/logo`    | Pública         |
-| GET    | `/configuracion/qr`      | Pública         |
+| Método | Ruta                                   | Acceso          |
+| ------ | -------------------------------------- | --------------- |
+| GET    | `/configuracion/primeros-pasos`        | ADMIN           |
+| POST   | `/configuracion/primeros-pasos/omitir` | ADMIN           |
+| GET    | `/configuracion`                       | Con sesión      |
+| GET    | `/configuracion/pago`                  | Pública         |
+| GET    | `/configuracion/vitrina`               | Pública         |
+| PATCH  | `/configuracion`                       | ADMIN           |
+| PUT    | `/configuracion/horario`               | ADMIN, MECANICO |
+| PUT    | `/configuracion/qr`                    | ADMIN           |
+| PUT    | `/configuracion/logo`                  | ADMIN           |
+| DELETE | `/configuracion/logo`                  | ADMIN           |
+| GET    | `/configuracion/logo`                  | Pública         |
+| GET    | `/configuracion/qr`                    | Pública         |
 
 ## paquetes
 
@@ -250,8 +260,11 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | Método | Ruta                                 | Acceso                     |
 | ------ | ------------------------------------ | -------------------------- |
 | GET    | `/inventario/repuestos`              | ADMIN, RECEPCION, MECANICO |
+| GET    | `/inventario/repuestos/lista`        | ADMIN, RECEPCION, MECANICO |
 | POST   | `/inventario/repuestos`              | ADMIN                      |
 | PATCH  | `/inventario/repuestos/:id/vida`     | ADMIN                      |
+| POST   | `/inventario/repuestos/:id/codigos`  | ADMIN                      |
+| DELETE | `/inventario/repuestos/:id/codigos`  | ADMIN                      |
 | GET    | `/inventario/repuestos/:id/kardex`   | ADMIN, RECEPCION           |
 | POST   | `/inventario/repuestos/:id/entradas` | ADMIN, RECEPCION           |
 | POST   | `/inventario/repuestos/:id/ajustes`  | ADMIN                      |
@@ -329,6 +342,24 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | GET    | `/fallas-conocidas` | ADMIN, RECEPCION, MECANICO |
 | POST   | `/fallas-conocidas` | ADMIN, MECANICO            |
 
+## fotos-instalacion
+
+[Código](../apps/api/src/modules/ordenes/http/fotos-instalacion.controller.ts)
+
+| Método | Ruta                                             | Acceso          |
+| ------ | ------------------------------------------------ | --------------- |
+| GET    | `/ordenes/:id/repuestos/fotos`                   | Con sesión      |
+| GET    | `/ordenes/:id/repuestos/:lineaId/fotos/:momento` | Con sesión      |
+| PUT    | `/ordenes/:id/repuestos/:lineaId/fotos/:momento` | ADMIN, MECANICO |
+
+## historial-cobros
+
+[Código](../apps/api/src/modules/ordenes/http/historial-cobros.controller.ts)
+
+| Método | Ruta                | Acceso                     |
+| ------ | ------------------- | -------------------------- |
+| GET    | `/historial-cobros` | ADMIN, RECEPCION, MECANICO |
+
 ## ordenes
 
 [Código](../apps/api/src/modules/ordenes/http/ordenes.controller.ts)
@@ -354,6 +385,8 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | POST   | `/ordenes/recepcion`                                 | ADMIN, RECEPCION           |
 | GET    | `/ordenes/:id/repuestos/vida`                        | ADMIN, MECANICO, RECEPCION |
 | PUT    | `/ordenes/:id/repuestos/:lineaId/vida`               | ADMIN, MECANICO            |
+| GET    | `/ordenes/:id/servicios/regreso`                     | ADMIN, MECANICO, RECEPCION |
+| PUT    | `/ordenes/:id/servicios/:lineaId/regreso`            | ADMIN, MECANICO            |
 | GET    | `/ordenes/:id`                                       | Con sesión                 |
 | GET    | `/ordenes/:id/recibo`                                | Con sesión                 |
 | GET    | `/ordenes/:id/firma`                                 | Con sesión                 |
@@ -383,17 +416,18 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 
 [Código](../apps/api/src/modules/ordenes/http/propuestas.controller.ts)
 
-| Método | Ruta                                            | Acceso          |
-| ------ | ----------------------------------------------- | --------------- |
-| POST   | `/propuestas/:id/decision`                      | Con sesión      |
-| PATCH  | `/propuestas/:id`                               | ADMIN, MECANICO |
-| PUT    | `/propuestas/:id/fotos`                         | ADMIN, MECANICO |
-| DELETE | `/propuestas/:id`                               | ADMIN           |
-| PUT    | `/propuestas/:id/comprobante`                   | CLIENTE         |
-| GET    | `/propuestas/:id/comprobante`                   | Con sesión      |
-| POST   | `/propuestas/:id/anticipo/confirmar`            | Con sesión      |
-| POST   | `/propuestas/:id/anticipo/rechazar-comprobante` | Con sesión      |
-| POST   | `/propuestas/:id/anticipo/cancelar`             | Con sesión      |
+| Método | Ruta                                            | Acceso           |
+| ------ | ----------------------------------------------- | ---------------- |
+| POST   | `/propuestas/:id/decision`                      | Con sesión       |
+| POST   | `/propuestas/:id/pieza-recibida`                | ADMIN, RECEPCION |
+| PATCH  | `/propuestas/:id`                               | ADMIN, MECANICO  |
+| PUT    | `/propuestas/:id/fotos`                         | ADMIN, MECANICO  |
+| DELETE | `/propuestas/:id`                               | ADMIN            |
+| PUT    | `/propuestas/:id/comprobante`                   | CLIENTE          |
+| GET    | `/propuestas/:id/comprobante`                   | Con sesión       |
+| POST   | `/propuestas/:id/anticipo/confirmar`            | Con sesión       |
+| POST   | `/propuestas/:id/anticipo/rechazar-comprobante` | Con sesión       |
+| POST   | `/propuestas/:id/anticipo/cancelar`             | Con sesión       |
 
 ## recibo-por-enlace
 
@@ -402,6 +436,15 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | Método | Ruta                                           | Acceso  |
 | ------ | ---------------------------------------------- | ------- |
 | GET    | `/publico/motos/:token/ordenes/:numero/recibo` | Pública |
+
+## regresos
+
+[Código](../apps/api/src/modules/ordenes/http/regresos.controller.ts)
+
+| Método | Ruta                                     | Acceso                     |
+| ------ | ---------------------------------------- | -------------------------- |
+| GET    | `/motos/:motoId/regresos`                | ADMIN, RECEPCION, MECANICO |
+| POST   | `/motos/:motoId/regresos/:lineaId/hecho` | ADMIN, RECEPCION, MECANICO |
 
 ## panel-bahias
 
@@ -441,6 +484,16 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | PUT    | `/plataforma/admin/talleres/:id/configuracion/plantillas-correo/:clave`              | Administración de la plataforma |
 | DELETE | `/plataforma/admin/talleres/:id/configuracion/plantillas-correo/:clave`              | Administración de la plataforma |
 | POST   | `/plataforma/admin/talleres/:id/configuracion/plantillas-correo/:clave/vista-previa` | Administración de la plataforma |
+
+## panel-historial
+
+[Código](../apps/api/src/modules/plataforma/http/panel-historial.controller.ts)
+
+| Método | Ruta                                               | Acceso                          |
+| ------ | -------------------------------------------------- | ------------------------------- |
+| GET    | `/plataforma/admin/talleres/:id/historial/cobros`  | Administración de la plataforma |
+| GET    | `/plataforma/admin/talleres/:id/historial/avisos`  | Administración de la plataforma |
+| GET    | `/plataforma/admin/talleres/:id/historial/cambios` | Administración de la plataforma |
 
 ## panel-modelos
 
@@ -483,10 +536,24 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | Método | Ruta                                          | Acceso                          |
 | ------ | --------------------------------------------- | ------------------------------- |
 | POST   | `/plataforma/admin/sesion`                    | Pública                         |
+| POST   | `/plataforma/admin/sesion/renovar`            | Pública                         |
+| POST   | `/plataforma/admin/sesion/salir`              | Pública                         |
 | GET    | `/plataforma/admin/talleres`                  | Administración de la plataforma |
 | GET    | `/plataforma/admin/talleres/:id`              | Administración de la plataforma |
 | POST   | `/plataforma/admin/talleres/:id/acciones`     | Administración de la plataforma |
 | POST   | `/plataforma/admin/talleres/:id/invitaciones` | Administración de la plataforma |
+
+## panel-usuarios
+
+[Código](../apps/api/src/modules/plataforma/http/panel-usuarios.controller.ts)
+
+| Método | Ruta                                          | Acceso                          |
+| ------ | --------------------------------------------- | ------------------------------- |
+| GET    | `/plataforma/admin/usuarios`                  | Administración de la plataforma |
+| POST   | `/plataforma/admin/usuarios`                  | Administración de la plataforma |
+| PATCH  | `/plataforma/admin/usuarios/:id/activo`       | Administración de la plataforma |
+| POST   | `/plataforma/admin/usuarios/:id/enlace-clave` | Administración de la plataforma |
+| POST   | `/plataforma/admin/clave`                     | Pública                         |
 
 ## plataforma
 
@@ -499,6 +566,16 @@ Las rutas de un taller necesitan la cabecera `X-Taller` con su subdominio. La we
 | GET    | `/plataforma/slug-disponible`    | Pública |
 | POST   | `/plataforma/registro`           | Pública |
 | POST   | `/plataforma/registro/confirmar` | Pública |
+
+## tiempos
+
+[Código](../apps/api/src/modules/tiempos/http/tiempos.controller.ts)
+
+| Método | Ruta                           | Acceso                     |
+| ------ | ------------------------------ | -------------------------- |
+| GET    | `/tiempos`                     | ADMIN                      |
+| GET    | `/tiempos/demoradas`           | ADMIN, RECEPCION, MECANICO |
+| GET    | `/tiempos/ordenes/:id/entrega` | ADMIN, RECEPCION           |
 
 ## health
 

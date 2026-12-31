@@ -16,6 +16,8 @@ import {
 } from '../../../shared/domain/index.js';
 import { EncuestaSolicitada } from '../domain/encuesta.js';
 import { moverStock } from '../../../shared/inventario/mover-stock.js';
+import { aceitesQueSalen } from './aceites-que-salen.js';
+import { cerrarRegresosHechos } from './cerrar-regresos-hechos.js';
 import { persistirOrden } from './persistir-orden.js';
 import { renovarEnlaceMoto } from './renovar-enlace-moto.js';
 import { ContextoTaller } from '../../../shared/infrastructure/taller/contexto-taller.js';
@@ -67,7 +69,12 @@ export class PrismaCierreRepositorio implements CierreRepositorio {
 
   async guardarPago(
     orden: Orden,
-    pago: { valor: number; metodo: MetodoPago; registradoPor: string },
+    pago: {
+      valor: number;
+      metodo: MetodoPago;
+      registradoPor: string;
+      referencia: string | null;
+    },
   ): Promise<void> {
     const eventos = orden.pullEvents();
     await this.prisma.$transaction(async (tx) => {
@@ -93,7 +100,7 @@ export class PrismaCierreRepositorio implements CierreRepositorio {
           accion: 'PAGO_REGISTRADO',
           entidad: 'orden',
           entidadId: orden.id,
-          datos: { valor: pago.valor, metodo: pago.metodo },
+          datos: { valor: pago.valor, metodo: pago.metodo, referencia: pago.referencia },
         },
       });
     });
@@ -152,16 +159,21 @@ export class PrismaCierreRepositorio implements CierreRepositorio {
           kmIngreso: true,
           lineas: {
             where: { tipo: 'REPUESTO' },
-            include: { repuesto: { select: { vidaKm: true, vidaDias: true, marca: true } } },
+            include: {
+              repuesto: { select: { nombre: true, vidaKm: true, vidaDias: true, marca: true } },
+            },
           },
         },
       });
+      await cerrarRegresosHechos(tx, orden, ahora);
+      const aceites = await aceitesQueSalen(tx, orden.motoId, datos.lineas);
       // Lo instalado antes con el mismo repuesto sale de la cuenta del mantenimiento.
       await tx.repuestoInstalado.updateMany({
         where: {
           motoId: orden.motoId,
           reemplazadoEn: null,
           OR: [
+            { id: { in: aceites } },
             {
               repuestoId: { in: datos.lineas.flatMap((l) => (l.repuestoId ? [l.repuestoId] : [])) },
             },
@@ -196,6 +208,7 @@ export class PrismaCierreRepositorio implements CierreRepositorio {
           procedencia: procedenciaDe(l),
           marca: l.marca ?? l.repuesto?.marca ?? null,
           ordenId: orden.id,
+          lineaOrdenId: l.id,
           kmInstalacion: datos.kmIngreso,
           instaladoEn: ahora,
           garantiaHasta: l.procedencia === 'TRAIDO_POR_CLIENTE' ? null : garantiaHasta,

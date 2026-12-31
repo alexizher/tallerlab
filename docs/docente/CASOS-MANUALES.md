@@ -55,12 +55,19 @@ puede repetir. Es un buen ejemplo de caso que conviene automatizar.
 
 Una selección razonable cubre CP-03, CP-07, CP-09, CP-11, CP-14, CP-20, CP-23, CP-27, CP-29 y estos:
 
-| Código | Regla | Caso              | Pasos y datos                              | Resultado esperado                             |
-| ------ | ----- | ----------------- | ------------------------------------------ | ---------------------------------------------- |
-| CP-31  | RN-12 | Caja con egreso   | Base 100.000, egreso 20.000, contar 80.000 | Cierra sin pedir nota                          |
-| CP-32  | RN-12 | Caja con faltante | Reabrir y contar 79.000                    | Pide una nota                                  |
-| CP-33  | RN-13 | Calificación baja | Calificar 3 una orden entregada            | Se guarda y administración recibe un aviso     |
-| CP-34  | RN-17 | Pago aprobado     | Taller nuevo, tarjeta 4242 4242 4242 4242  | El pago queda aprobado con fecha de cobertura  |
-| CP-35  | RN-17 | Pago rechazado    | Taller nuevo, tarjeta 4000 0000 0000 0002  | Informa el rechazo y permite intentar otra vez |
-| CP-36  | RN-19 | Portada           | Abrir http://localhost:3001                | "Probar 14 días gratis"                        |
-| CP-37  | RN-20 | Costos ocultos    | Entrar como mecánico y abrir Inventario    | No muestra costos                              |
+| Código | Regla | Caso                     | Pasos y datos                                                                 | Resultado esperado                                                         |
+| ------ | ----- | ------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| CP-31  | RN-12 | Caja con egreso          | Base 100.000, egreso 20.000, contar 80.000                                    | Cierra sin pedir nota                                                      |
+| CP-32  | RN-12 | Caja con faltante        | Reabrir y contar 79.000                                                       | Pide una nota                                                              |
+| CP-33  | RN-13 | Calificación baja        | Calificar 3 una orden entregada                                               | Se guarda y administración recibe un aviso                                 |
+| CP-34  | RN-17 | Pago aprobado            | Taller nuevo, tarjeta 4242 4242 4242 4242                                     | El pago queda aprobado con fecha de cobertura                              |
+| CP-35  | RN-17 | Pago rechazado           | Taller nuevo, tarjeta 4000 0000 0000 0002                                     | Informa el rechazo y pide esperar 10 minutos                               |
+| CP-36  | RN-19 | Portada                  | Abrir http://localhost:3001                                                   | "Probar 14 días gratis"                                                    |
+| CP-37  | RN-20 | Costos ocultos           | Entrar como mecánico y abrir Inventario                                       | No muestra costos                                                          |
+| CP-38  | RN-22 | Documento con letras     | Pagar con cédula ABC123                                                       | Avisa que solo lleva números y no hay cobro en http://localhost:4010/pagos |
+| CP-39  | RN-22 | Reintento inmediato      | Después de CP-35, pagar con 4242 4242 4242 4242                               | Pide esperar y no aparece otro cobro                                       |
+| CP-40  | RN-23 | Quitarse el acceso       | En el panel de plataforma, Usuarios, buscar la cuenta propia                  | No ofrece quitarle el acceso                                               |
+| CP-41  | RN-24 | Sin costo y sin plazo    | En un servicio, marcar que vuelve sin costo y dejar vacíos los km y el tiempo | Pide escribir en cuánto debe volver                                        |
+| CP-42  | RN-26 | Foto después de entregar | Abrir una orden entregada y buscar las fotos de la pieza                      | Se ven y no se pueden cambiar                                              |
+| CP-43  | RN-27 | Código repetido          | Agregar a un repuesto un código que ya tiene otro                             | Se rechaza                                                                 |
+| CP-44  | RN-28 | Paso omitido             | Taller nuevo: omitir Horario, después guardar un horario con una bahía activa | El paso sale como hecho                                                    |

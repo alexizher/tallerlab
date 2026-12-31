@@ -32,16 +32,35 @@ export interface VidaInstalada {
   readonly vidaUnidad: UnidadVida;
 }
 
+const UNIDADES = {
+  DIAS: ['día', 'días'],
+  MESES: ['mes', 'meses'],
+  ANIOS: ['año', 'años'],
+} as const;
+
+const enTiempo = (cantidad: number, unidad: UnidadVida): string =>
+  `en ${cantidad} ${UNIDADES[unidad][cantidad === 1 ? 0 : 1]}`;
+
+/** "Alineación: vuelve en 45 días, sin costo". null si no se dejó dicho cuándo volver. */
+export function cuandoVuelve(
+  servicio: string,
+  i: Pick<VidaInstalada, 'kmInstalacion' | 'vidaKm' | 'vidaTiempo' | 'vidaUnidad'>,
+  sinCosto: boolean,
+): string | null {
+  const partes = [
+    i.vidaTiempo !== null && enTiempo(i.vidaTiempo, i.vidaUnidad),
+    i.vidaKm !== null && `a los ${(i.kmInstalacion + i.vidaKm).toLocaleString('es-CO')} km`,
+  ].filter((p): p is string => Boolean(p));
+  if (partes.length === 0) return null;
+  const plazo = partes.join(' o ') + (partes.length > 1 ? ', lo que llegue primero' : '');
+  return `${servicio}: vuelve ${plazo}${sinCosto ? ', sin costo' : ''}`;
+}
+
 export function proximoCambio(i: VidaInstalada, kmDiario: number | null): string | null {
   const partes: string[] = [];
   if (i.vidaKm !== null)
     partes.push(`a los ${(i.kmInstalacion + i.vidaKm).toLocaleString('es-CO')} km`);
-  if (i.vidaTiempo !== null) {
-    const unidad = { DIAS: ['día', 'días'], MESES: ['mes', 'meses'], ANIOS: ['año', 'años'] }[
-      i.vidaUnidad
-    ];
-    partes.push(`en ${i.vidaTiempo} ${unidad[i.vidaTiempo === 1 ? 0 : 1]}`);
-  }
+  if (i.vidaTiempo !== null) partes.push(enTiempo(i.vidaTiempo, i.vidaUnidad));
   if (!partes.length) return null;
   let resultado = `Próximo cambio ${partes.join(' o ')}${partes.length > 1 ? ', lo que llegue primero' : ''}`;
   const porTiempo = diasVida(i.instaladoEn, i.vidaTiempo, i.vidaUnidad);

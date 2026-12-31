@@ -30,6 +30,13 @@ export const piezaSugerida = z.object({
 });
 export type PiezaSugerida = z.infer<typeof piezaSugerida>;
 
+/** Se busca un código del fabricante leído de la caja, con o sin guiones. */
+export const consultaPieza = z.strictObject({ codigo: z.string().trim().min(1).max(60) });
+export type ConsultaPieza = z.infer<typeof consultaPieza>;
+
+export const piezaPorCodigo = piezaSugerida.pick({ codigo: true, descripcion: true });
+export type PiezaPorCodigo = z.infer<typeof piezaPorCodigo>;
+
 export const sistemaCatalogo = z.object({
   sistema: z.string(),
   piezas: z.array(piezaSugerida),

@@ -141,13 +141,6 @@ export class Emuladores {
         return json({ bearer_token: 'jwt_prueba' });
       case '/payment/v1/customer/create':
         return json({ status: true, data: this.pagosim.crearCliente(cuerpo.token_card) });
-      case '/v1/customer/add/token':
-        return json({
-          success: true,
-          data: this.pagosim.cambiarTarjeta(cuerpo.customer_id, cuerpo.token_card),
-        });
-      case '/payment/v1/customer/reasign/card/default':
-        return json({ success: true });
       case '/payment/v1/charge/create':
         return json({ success: true, data: comoRespuesta(this.pagosim.cobrar(cuerpo)) });
       case '/restpagos/transaction/response.json': {

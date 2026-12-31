@@ -12,6 +12,7 @@ const datos = (cambios: Partial<DatosRegistroPendiente> = {}): DatosRegistroPend
   vehiculos: 'MOTOS',
   nit: null,
   nombreAdmin: 'Ana',
+  whatsapp: null,
   hashPassword: 'hash-clave',
   hashCodigo: 'hash-correcto',
   intentos: 0,

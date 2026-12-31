@@ -38,6 +38,3 @@ export const guardarPendiente = (pendiente: ReservaPendiente): void =>
   sessionStorage.setItem(CLAVE, JSON.stringify(pendiente));
 
 export const olvidarPendiente = (): void => sessionStorage.removeItem(CLAVE);
-
-/** A dónde va el cliente al entrar: a terminar su reserva si dejó una a medias. */
-export const destinoTrasEntrar = (): string => (pendienteGuardada() ? '/reservar' : '/mi-moto');

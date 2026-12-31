@@ -1,5 +1,5 @@
-import type { ProcedenciaRepuesto } from '@tallerlab/contracts';
-import type { ModeloMoto } from '@tallerlab/contracts';
+import type { CambioAnotado, FotosInstalacion, ProcedenciaRepuesto } from '@tallerlab/contracts';
+import type { ModeloSugerido } from '@tallerlab/contracts';
 import type { ExportacionCliente, OrdenDelCliente, VistaPublicaMoto } from '@tallerlab/contracts';
 import type { AvisosVista, ClienteVista } from './cliente.js';
 import type { DatosMoto } from './datos-moto.js';
@@ -64,6 +64,7 @@ export interface RepuestoInstaladoVista extends RepuestoConGarantia {
   readonly marca: string | null;
   readonly kmInstalacion: number;
   readonly proximoCambio?: string | null;
+  readonly instalacion?: FotosInstalacion | null;
 }
 
 export interface HistorialClienteRepositorio {
@@ -72,6 +73,8 @@ export interface HistorialClienteRepositorio {
   ordenes(clienteId: string): Promise<OrdenDelCliente[]>;
   instalados(clienteId: string): Promise<RepuestoInstaladoVista[]>;
   /** Repuestos instalados y órdenes entregadas de una sola moto. */
+  /** Piezas puestas que se cambian por kilometraje y nadie ha reemplazado. */
+  cambiosDeMoto(motoId: string): Promise<CambioAnotado[]>;
   garantiasDeMoto(motoId: string): Promise<{
     repuestos: (RepuestoConGarantia & { ordenNumero: number })[];
     entregas: TrabajoEntregado[];
@@ -104,14 +107,16 @@ export interface ClienteDirectorio {
   readonly esPersonal: boolean;
 }
 
+export interface FiltroDirectorio {
+  readonly texto: string;
+  readonly huellaTelefono: string | null;
+  readonly archivados: boolean;
+}
+
 export interface DirectorioClientesRepositorio {
   /** Busca por nombre o placa (texto) y por huella del celular; como mucho `limite` filas. */
-  buscar(
-    texto: string,
-    huellaTelefono: string | null,
-    limite: number,
-    archivados: boolean,
-  ): Promise<ClienteDirectorio[]>;
+  buscar(filtro: FiltroDirectorio, limite: number, saltar?: number): Promise<ClienteDirectorio[]>;
+  contar(filtro: FiltroDirectorio): Promise<number>;
   porId(id: string): Promise<ClienteDirectorio | null>;
 }
 
@@ -157,9 +162,9 @@ export const SOLICITUDES_BORRADO = Symbol('SolicitudesBorrado');
 
 export interface CatalogoModelos {
   /** Modelos de la tabla de conocidos. */
-  conocidos(): Promise<readonly ModeloMoto[]>;
+  conocidos(): Promise<readonly ModeloSugerido[]>;
   /** Marca, modelo y cilindraje distintos de las motos ya registradas. */
-  registrados(): Promise<readonly ModeloMoto[]>;
+  registrados(): Promise<readonly ModeloSugerido[]>;
 }
 
 export const CATALOGO_MODELOS = Symbol('CatalogoModelos');

@@ -2,6 +2,7 @@
 
 import { AvisosTelegram } from '@/components/avisos-telegram';
 
+import { FotosDeRepuesto } from '@/components/instalacion/fotos-de-repuesto';
 import { ProcedenciaPieza } from '@/components/propuestas/procedencia-pieza';
 
 import {
@@ -117,6 +118,7 @@ export function MiPerfil() {
               </span>
               <ProcedenciaPieza pieza={r} />
               {!r.reemplazadoEn && r.proximoCambio && <p className="text-sm">{r.proximoCambio}</p>}
+              {r.instalacion && <FotosDeRepuesto repuesto={r.instalacion} />}
             </li>
           ))}
         </ul>

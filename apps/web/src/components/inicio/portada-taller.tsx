@@ -1,34 +1,9 @@
-import { Camera, CalendarCheck, QrCode, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { NombreTaller } from '@/components/nombre-taller';
 import { DatosTaller } from '@/components/inicio/datos-taller';
 import { PlacaDePortada } from './placa-de-portada';
-import { buttonVariants } from '@/components/ui/button';
+import { AccionesPortada, AsiTrabajamos } from './presentacion-taller';
 import { MarcaVisualTaller } from '@/components/marca-visual-taller';
-
-const PASOS = [
-  {
-    icono: CalendarCheck,
-    titulo: 'Reserva tu turno',
-    texto: 'Escoge el servicio y la hora desde el celular. Sin llamadas ni filas.',
-  },
-  {
-    icono: Wrench,
-    titulo: 'Sigue el trabajo',
-    texto: 'Te llega un enlace de tu vehículo: ves en qué etapa va, sin crear cuenta.',
-  },
-  {
-    icono: Camera,
-    titulo: 'Aprueba con foto',
-    texto:
-      'Si aparece un repuesto que no estaba en el servicio, te mostramos la foto y el precio. Solo se cambia lo que apruebes.',
-  },
-  {
-    icono: QrCode,
-    titulo: 'Paga y recoge',
-    texto: 'Pagas con Bre-B desde el mismo enlace y recoges tu vehículo firmando la entrega.',
-  },
-] as const;
 
 export function PortadaTaller() {
   return (
@@ -46,14 +21,7 @@ export function PortadaTaller() {
               Mantenimiento y reparación de vehículos. Sabes qué le hacemos, cuánto cuesta y cuándo
               queda listo, desde tu celular.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/reservar" className={buttonVariants({ size: 'lg' })}>
-                Reservar turno
-              </Link>
-              <Link href="/mi-moto" className={buttonVariants({ size: 'lg', variant: 'outline' })}>
-                Ver mi vehículo
-              </Link>
-            </div>
+            <AccionesPortada />
           </div>
           <PlacaDePortada />
         </section>
@@ -62,22 +30,7 @@ export function PortadaTaller() {
           <h2 id="como-funciona" className="font-heading text-3xl font-bold md:text-4xl">
             Así trabajamos
           </h2>
-          <ol className="grid gap-6 sm:grid-cols-2">
-            {PASOS.map(({ icono: Icono, titulo, texto }, i) => (
-              <li key={titulo} className="flex gap-4">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-grafito text-placa">
-                  <Icono aria-hidden className="size-5" />
-                </span>
-                <div className="flex flex-col gap-1">
-                  <h3 className="font-heading text-xl font-semibold">
-                    <span className="text-muted-foreground tabular-nums">{i + 1}. </span>
-                    {titulo}
-                  </h3>
-                  <p className="text-pretty text-muted-foreground">{texto}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+          <AsiTrabajamos />
         </section>
 
         <DatosTaller />

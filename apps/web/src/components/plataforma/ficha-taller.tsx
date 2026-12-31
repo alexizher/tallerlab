@@ -1,14 +1,22 @@
 'use client';
 
-import type { FichaPanelPlataforma, RestriccionPanel } from '@tallerlab/contracts';
-import { type ReactNode, useCallback } from 'react';
+import type {
+  AccionPanelTaller,
+  FichaPanelPlataforma,
+  RestriccionPanel,
+} from '@tallerlab/contracts';
+import { useCallback, useState } from 'react';
 import { formatoPesos } from '@/lib/formato';
+import { ACCIONES } from './acciones';
+import { AccionesTaller } from './acciones-taller';
 import { useNombresPlan } from './catalogo-contexto';
-import { FECHA, tope } from './comun';
+import { FECHA, FUNCIONES, tope } from './comun';
 import { ConfiguracionSoporte } from './configuracion-soporte';
 import { EstadoTaller } from './estado-taller';
-import { Historial } from './historial';
+import { HistorialTaller } from './historial-taller';
 import { PersonalTaller } from './personal-taller';
+import { Pestanas } from './pestanas';
+import type { VistaTaller } from './ubicacion-panel';
 
 const RESTRICCIONES: Record<RestriccionPanel, string> = {
   SUSPENDIDO: 'El taller está suspendido: nadie puede entrar.',
@@ -18,23 +26,37 @@ const RESTRICCIONES: Record<RestriccionPanel, string> = {
   SIN_PAGO: 'No tiene un periodo pagado vigente. Vuelve a escribir cuando pague.',
 };
 
+const VISTAS = [
+  ['suscripcion', 'Suscripción'],
+  ['accesos', 'Accesos'],
+  ['configuracion', 'Configuración'],
+  ['historial', 'Historial'],
+] as const satisfies readonly (readonly [VistaTaller, string])[];
+
+/** Cómo va el taller y lo que soporte puede cambiarle, una vista a la vez. */
 export function Ficha({
   ficha,
+  vista,
   token,
   salir,
+  alVer,
   alCambiar,
-  children,
+  aplicar,
 }: {
   readonly ficha: FichaPanelPlataforma;
+  readonly vista: VistaTaller;
   readonly token: string;
   readonly salir: () => void;
+  readonly alVer: (vista: VistaTaller) => void;
   readonly alCambiar: (ficha: FichaPanelPlataforma) => void;
-  readonly children: ReactNode;
+  readonly aplicar: (accion: AccionPanelTaller) => Promise<boolean | undefined>;
 }) {
-  const { taller, cobros, avisos, intervenciones } = ficha;
-  const { efectivos } = ficha.limites;
+  const { taller } = ficha;
   const nombres = useNombresPlan();
   const enfocar = useCallback((titulo: HTMLHeadingElement | null) => titulo?.focus(), []);
+  // La configuración se carga al abrirla y luego se conserva con lo que se esté escribiendo.
+  const [conConfiguracion, setConConfiguracion] = useState(vista === 'configuracion');
+  if (vista === 'configuracion' && !conConfiguracion) setConConfiguracion(true);
   return (
     <div className="space-y-5">
       <header>
@@ -49,7 +71,10 @@ export function Ficha({
           <EstadoTaller estado={taller.estado} />
         </div>
         <p className="text-sm text-muted-foreground">
-          {taller.subdominio} · Plan {nombres[taller.plan]}
+          {taller.subdominio} ·{' '}
+          {taller.personalizado
+            ? `Plan personalizado, sobre ${nombres[taller.plan]}`
+            : `Plan ${nombres[taller.plan]}`}
         </p>
         {ficha.restriccion && (
           <p className="mt-2 rounded-lg bg-amber-500/12 px-3 py-2 text-sm">
@@ -57,118 +82,104 @@ export function Ficha({
           </p>
         )}
       </header>
-      <dl className="grid gap-3 rounded-lg border bg-muted/35 p-4 sm:grid-cols-2">
-        <div>
-          <dt className="text-xs font-medium text-muted-foreground">Facturación actual</dt>
-          <dd className="font-semibold tabular-nums">
-            {ficha.exentoCobro
-              ? ficha.gratisHasta
-                ? `Gratis hasta ${FECHA(ficha.gratisHasta)}`
-                : 'Gratis de por vida'
-              : `${formatoPesos(ficha.precioMensualCop)} COP / mes`}
-          </dd>
-          <dd className="text-xs text-muted-foreground">
-            {ficha.precioMensualEspecialCop === null ? 'Tarifa del plan' : 'Precio especial'}
-            {ficha.exentoCobro && ` · ${formatoPesos(ficha.precioMensualCop)} COP / mes`}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-muted-foreground">
-            Renovación automática prevista
-          </dt>
-          <dd className="font-semibold tabular-nums">
-            {taller.proximoCobro ? FECHA(taller.proximoCobro) : 'Sin cobro programado'}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-muted-foreground">Siguiente cobro</dt>
-          <dd className="font-semibold tabular-nums">
-            {nombres[ficha.cobroSiguiente.plan]} · {formatoPesos(ficha.cobroSiguiente.valorCop)} COP
-          </dd>
-          <dd className="text-xs text-muted-foreground">
-            {ficha.cobroSiguiente.enCurso
-              ? 'Hay un intento en curso; conserva su plan y su importe.'
-              : ficha.planSiguiente
-                ? `Cambio programado al plan ${nombres[ficha.planSiguiente]}.`
-                : 'Mismo plan.'}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs font-medium text-muted-foreground">Límites en uso</dt>
-          <dd className="text-sm">
-            Usuarios: {tope(efectivos.usuarios)} · Bahías: {tope(efectivos.bahias)} · WhatsApp:{' '}
-            {efectivos.whatsappMes} al mes
-          </dd>
-          <dd className="text-xs text-muted-foreground">
-            {Object.keys(ficha.limites.ajustes).length > 0
-              ? 'Con ajustes propios del taller.'
-              : 'Los del plan.'}
-          </dd>
-        </div>
-        {taller.pruebaHasta && (
-          <div>
-            <dt className="text-xs font-medium text-muted-foreground">Fin de la prueba</dt>
-            <dd className="text-sm tabular-nums">{FECHA(taller.pruebaHasta)}</dd>
-          </div>
-        )}
-        {taller.ultimoPago && (
-          <div>
-            <dt className="text-xs font-medium text-muted-foreground">Último pago aprobado</dt>
-            <dd className="text-sm tabular-nums">{FECHA(taller.ultimoPago)}</dd>
-          </div>
-        )}
-      </dl>
-      {children}
-      <PersonalTaller ficha={ficha} token={token} salir={salir} alCambiar={alCambiar} />
-      <ConfiguracionSoporte ficha={ficha} token={token} salir={salir} alCambiar={alCambiar} />
-      <div className="grid gap-4 md:grid-cols-2">
-        <details className="rounded-lg border p-3">
-          <summary className="cursor-pointer font-medium">Últimos cobros ({cobros.length})</summary>
-          {cobros.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Sin cobros registrados.</p>
-          ) : (
-            <ul className="divide-y text-sm">
-              {cobros.map((c) => (
-                <li className="py-2" key={c.bill}>
-                  <p>
-                    {formatoPesos(c.valorCop)} · {c.estado.toLocaleLowerCase('es-CO')} ·{' '}
-                    {nombres[c.plan]}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {FECHA(c.creadoEn)} · {c.bill}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </details>
-        <details className="rounded-lg border p-3">
-          <summary className="cursor-pointer font-medium">Últimos avisos ({avisos.length})</summary>
-          {avisos.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Sin avisos registrados.</p>
-          ) : (
-            <ul className="divide-y text-sm">
-              {avisos.map((a, i) => (
-                <li className="py-2" key={i}>
-                  <p>
-                    {a.tipo.replaceAll('_', ' ').toLocaleLowerCase('es-CO')}
-                    {a.canal ? ` · ${a.canal}` : ''}
-                  </p>
-                  <p className="text-muted-foreground">{FECHA(a.enviadoEn)}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </details>
+      <Pestanas nombre="Vistas del taller" opciones={VISTAS} actual={vista} alElegir={alVer} />
+      <div
+        hidden={vista !== 'suscripcion'}
+        className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      >
+        <Situacion ficha={ficha} />
+        <AccionesTaller ficha={ficha} aplicar={aplicar} />
       </div>
-      <section className="space-y-2">
-        <h3 className="font-medium">Historial de soporte</h3>
-        {intervenciones.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Sin intervenciones registradas.</p>
-        ) : (
-          <Historial intervenciones={intervenciones} />
-        )}
-      </section>
+      <div hidden={vista !== 'accesos'}>
+        <PersonalTaller ficha={ficha} token={token} salir={salir} alCambiar={alCambiar} />
+      </div>
+      {conConfiguracion && (
+        <div hidden={vista !== 'configuracion'}>
+          <ConfiguracionSoporte ficha={ficha} token={token} salir={salir} alCambiar={alCambiar} />
+        </div>
+      )}
+      {vista === 'historial' && <HistorialTaller ficha={ficha} token={token} salir={salir} />}
     </div>
+  );
+}
+
+/** Cómo está hoy la suscripción del taller. */
+function Situacion({ ficha }: { readonly ficha: FichaPanelPlataforma }) {
+  const { taller } = ficha;
+  const { efectivos } = ficha.limites;
+  const nombres = useNombresPlan();
+  const ultimo = ficha.intervenciones[0];
+  return (
+    <dl className="grid content-start gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-1">
+      <div>
+        <dt className="text-xs font-medium text-muted-foreground">Facturación actual</dt>
+        <dd className="font-semibold tabular-nums">
+          {ficha.exentoCobro
+            ? ficha.gratisHasta
+              ? `Gratis hasta ${FECHA(ficha.gratisHasta)}`
+              : 'Gratis de por vida'
+            : `${formatoPesos(ficha.precioMensualCop)} COP / mes`}
+        </dd>
+        <dd className="text-xs text-muted-foreground">
+          {ficha.precioMensualEspecialCop === null ? 'Tarifa del plan' : 'Precio especial'}
+          {ficha.exentoCobro && ` · ${formatoPesos(ficha.precioMensualCop)} COP / mes`}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-xs font-medium text-muted-foreground">
+          Renovación automática prevista
+        </dt>
+        <dd className="font-semibold tabular-nums">
+          {taller.proximoCobro ? FECHA(taller.proximoCobro) : 'Sin cobro programado'}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-xs font-medium text-muted-foreground">Siguiente cobro</dt>
+        <dd className="font-semibold tabular-nums">
+          {nombres[ficha.cobroSiguiente.plan]} · {formatoPesos(ficha.cobroSiguiente.valorCop)} COP
+        </dd>
+        <dd className="text-xs text-muted-foreground">
+          {ficha.cobroSiguiente.enCurso
+            ? 'Hay un intento en curso; conserva su plan y su importe.'
+            : ficha.planSiguiente
+              ? `Cambio programado al plan ${nombres[ficha.planSiguiente]}.`
+              : 'Mismo plan.'}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-xs font-medium text-muted-foreground">Límites en uso</dt>
+        <dd className="text-sm">
+          Usuarios: {tope(efectivos.usuarios)} · Bahías: {tope(efectivos.bahias)} · WhatsApp:{' '}
+          {efectivos.whatsappMes} al mes
+        </dd>
+        <dd className="text-sm">
+          Funciones: {efectivos.funciones.map((f) => FUNCIONES[f]).join(', ') || 'ninguna extra'}
+        </dd>
+        <dd className="text-xs text-muted-foreground">
+          {Object.keys(ficha.limites.ajustes).length > 0
+            ? 'Con ajustes propios del taller.'
+            : 'Los del plan.'}
+        </dd>
+      </div>
+      {taller.pruebaHasta && (
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Fin de la prueba</dt>
+          <dd className="text-sm tabular-nums">{FECHA(taller.pruebaHasta)}</dd>
+        </div>
+      )}
+      {taller.ultimoPago && (
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Último pago aprobado</dt>
+          <dd className="text-sm tabular-nums">{FECHA(taller.ultimoPago)}</dd>
+        </div>
+      )}
+      {ultimo && (
+        <div>
+          <dt className="text-xs font-medium text-muted-foreground">Último cambio de soporte</dt>
+          <dd className="text-sm">{ACCIONES[ultimo.accion] ?? ultimo.accion}</dd>
+          <dd className="text-xs text-muted-foreground tabular-nums">{FECHA(ultimo.fecha)}</dd>
+        </div>
+      )}
+    </dl>
   );
 }

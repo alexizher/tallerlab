@@ -7,6 +7,7 @@ const LOCAL_TEST_DATABASE_APP =
 export default defineConfig({
   test: {
     globals: true,
+    setupFiles: ['test/apoyo/vigia.ts'],
     include: ['src/**/*.spec.ts', 'test/**/*.int-spec.ts'],
     // Las pruebas de integración comparten la base de datos.
     fileParallelism: false,

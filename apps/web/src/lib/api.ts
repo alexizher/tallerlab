@@ -17,6 +17,8 @@ export class ErrorApi extends Error {
   constructor(
     readonly status: number,
     mensaje: string,
+    /** Código de la API, cuando la pantalla debe distinguir el motivo. */
+    readonly codigo: string | null = null,
   ) {
     super(mensaje);
     this.name = 'ErrorApi';
@@ -126,6 +128,7 @@ async function enviar(
     throw new ErrorApi(
       respuesta.status,
       esErrorDePlan(error?.code) ? `${mensaje} ${INVITACION_DE_PLAN}` : mensaje,
+      typeof error?.code === 'string' ? error.code : null,
     );
   }
   return respuesta;

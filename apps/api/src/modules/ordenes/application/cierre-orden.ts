@@ -89,10 +89,10 @@ export class CierreOrden {
   async registrarPago(
     actor: UsuarioAutenticado,
     ordenId: string,
-    metodo: MetodoPago,
-    version: number,
+    pago: { metodo: MetodoPago; version: number; referencia?: string | undefined },
   ): Promise<Result<void, ErrorCierre>> {
     if (!esAdmin(actor) && actor.rol !== 'RECEPCION') return Result.fail('PROHIBIDO');
+    const { metodo, version, referencia = null } = pago;
     const orden = await this.ordenes.cargar(ordenId);
     const total = await this.cierre.total(ordenId);
     if (!orden || total === null) return Result.fail('NO_EXISTE');
@@ -106,7 +106,7 @@ export class CierreOrden {
     const pagada = orden.registrarPago(actor.id, saldo, metodo);
     if (!pagada.ok) return pagada;
     return this.guardar(() =>
-      this.cierre.guardarPago(orden, { valor: saldo, metodo, registradoPor: actor.id }),
+      this.cierre.guardarPago(orden, { valor: saldo, metodo, registradoPor: actor.id, referencia }),
     );
   }
 

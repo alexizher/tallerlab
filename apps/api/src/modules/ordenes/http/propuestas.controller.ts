@@ -40,6 +40,7 @@ import { Roles, UsuarioActual } from '../../../shared/infrastructure/auth/decora
 import { MAX_BYTES_IMAGEN } from '../../../shared/infrastructure/imagenes.js';
 import { ZodValidationPipe } from '../../../shared/infrastructure/http/zod-validation.pipe.js';
 import { AnticipoPropuesta } from '../application/anticipo-propuesta.js';
+import { RecibirPiezaCliente } from '../application/recibir-pieza-cliente.js';
 import { ResolverPropuesta } from '../application/resolver-propuesta.js';
 import { CorregirPropuesta } from '../application/corregir-propuesta.js';
 
@@ -60,6 +61,8 @@ const MENSAJES: Record<string, () => HttpException> = {
   ORDEN_CERRADA: () =>
     new ConflictException('La orden está pagada o cerrada, o los pagos superan el nuevo total'),
   PIEZA_CLIENTE_SIN_COBRO: () => new BadRequestException('La pieza del cliente tiene precio cero'),
+  NO_LA_TRAE_EL_CLIENTE: () => new BadRequestException('Esta pieza no la trae el cliente'),
+  PIEZA_YA_RECIBIDA: () => new ConflictException('Esta pieza ya está en el taller'),
   FALTA_MOTIVO: () => new BadRequestException('Explica por qué hace falta el repuesto'),
   NO_ESPERA_PAGO: () => new ConflictException('Esta propuesta no está esperando un pago'),
   FALTA_COMPROBANTE: () =>
@@ -77,6 +80,7 @@ export class PropuestasController {
     private readonly anticipo: AnticipoPropuesta,
     private readonly corregir: CorregirPropuesta,
     private readonly fotos: CambiarFotosPropuesta,
+    private readonly recibirPieza: RecibirPiezaCliente,
   ) {}
 
   @Post(':id/decision')
@@ -87,6 +91,18 @@ export class PropuestasController {
     @UsuarioActual() actor: UsuarioAutenticado,
   ): Promise<void> {
     const resultado = await this.resolver.ejecutar(actor, id, dto.aprobar, false, dto.totalVisto);
+    if (!resultado.ok) throw errorHttp(resultado.error);
+  }
+
+  /** Mostrador marca que el cliente entregó la pieza que trae él. */
+  @Post(':id/pieza-recibida')
+  @HttpCode(204)
+  @Roles('ADMIN', 'RECEPCION')
+  async recibir(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @UsuarioActual() actor: UsuarioAutenticado,
+  ): Promise<void> {
+    const resultado = await this.recibirPieza.ejecutar(actor, id);
     if (!resultado.ok) throw errorHttp(resultado.error);
   }
 
@@ -175,7 +191,7 @@ export class PropuestasController {
     @Body(new ZodValidationPipe(confirmacionAnticipo)) dto: z.infer<typeof confirmacionAnticipo>,
     @UsuarioActual() actor: UsuarioAutenticado,
   ): Promise<void> {
-    const resultado = await this.anticipo.confirmar(actor, id, dto.metodo, dto.comprobanteKey);
+    const resultado = await this.anticipo.confirmar(actor, id, dto);
     if (!resultado.ok) throw errorHttp(resultado.error);
   }
 

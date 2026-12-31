@@ -75,7 +75,6 @@ test('corrige una aprobada y reemplaza sus fotos sin conservar la imagen en cach
     totalVisto: 50000,
   });
 
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
   await page.goto('/entrar');
   await page.getByLabel('Correo').fill(ADMIN.email);
   await page.getByLabel('Contraseña', { exact: true }).fill(ADMIN.password);
@@ -94,7 +93,7 @@ test('corrige una aprobada y reemplaza sus fotos sin conservar la imagen en cach
   const anterior = await foto.getAttribute('src');
   await tarjeta.getByRole('button', { name: 'Cambiar fotos' }).click();
   await tarjeta
-    .locator('input[type=file]')
+    .locator('input[type=file][multiple]')
     .setInputFiles({ name: 'nueva.png', mimeType: 'image/png', buffer: PNG });
   await tarjeta.getByRole('button', { name: 'Guardar fotos' }).click();
   await expect(foto).toHaveAttribute('src', /^blob:/);

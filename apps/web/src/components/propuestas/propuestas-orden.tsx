@@ -5,15 +5,17 @@ import { ProcedenciaPieza } from '@/components/propuestas/procedencia-pieza';
 import { type PropuestaRepuesto, propuestaRepuesto } from '@tallerlab/contracts';
 import { useEffect, useState, type FormEvent } from 'react';
 import { z } from 'zod';
+import { FotoProtegida } from '@/components/foto-protegida';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatoPesos } from '@/lib/formato';
-import { useArchivo } from '@/lib/use-archivo';
 import { useSesion } from '@/lib/sesion';
 import { cn } from '@/lib/utils';
 import { CambiarFotos } from './cambiar-fotos';
 import { AnticipoCuenta } from './anticipo-cuenta';
 import { AnticipoMostrador } from './anticipo-mostrador';
+import { PiezaDelCliente } from './pieza-del-cliente';
+import { textoAprobada, textoAprobar } from './textos-decision';
 
 const ETIQUETA = {
   PENDIENTE: 'Esperando tu decisión',
@@ -170,7 +172,7 @@ export function PropuestasOrden({ ordenId, modo, version, alDecidir, cerrada = f
             )}
             <div className="grid grid-cols-3 gap-2">
               {Array.from({ length: p.fotos }, (_, i) => (
-                <FotoPropuesta
+                <FotoProtegida
                   key={`${i}-${p.versionFotos}`}
                   ruta={`/ordenes/${ordenId}/propuestas/${p.id}/fotos/${i}?v=${encodeURIComponent(p.versionFotos ?? '')}`}
                   alt={`Foto ${i + 1} de ${p.descripcion}`}
@@ -337,6 +339,16 @@ export function PropuestasOrden({ ordenId, modo, version, alDecidir, cerrada = f
                 </Button>
               </div>
             )}
+            {modo === 'taller' && !cerrada && p.estado !== 'RECHAZADA' && (
+              <PiezaDelCliente
+                pieza={p}
+                puedeRecibir={esMostrador}
+                alRecibir={() => {
+                  setRecarga((r) => r + 1);
+                  alDecidir?.();
+                }}
+              />
+            )}
             {modo === 'taller' && esMostrador && p.estado === 'ESPERANDO_PAGO' ? (
               <AnticipoMostrador
                 propuestaId={p.id}
@@ -359,7 +371,7 @@ export function PropuestasOrden({ ordenId, modo, version, alDecidir, cerrada = f
             ) : modo === 'cliente' && p.estado === 'PENDIENTE' ? (
               <div className="flex flex-wrap gap-2">
                 <Button size="lg" onClick={() => void decidir(p.id, true)}>
-                  Aprobar {formatoPesos(p.cantidad * p.precioUnitario)}
+                  {textoAprobar(p)}
                 </Button>
                 <Button size="lg" variant="outline" onClick={() => void decidir(p.id, false)}>
                   No aprobar
@@ -375,7 +387,9 @@ export function PropuestasOrden({ ordenId, modo, version, alDecidir, cerrada = f
               >
                 {modo === 'taller' && p.estado === 'PENDIENTE'
                   ? 'Esperando al cliente'
-                  : ETIQUETA[p.estado]}
+                  : modo === 'cliente' && p.estado === 'APROBADA'
+                    ? textoAprobada(p, cerrada)
+                    : ETIQUETA[p.estado]}
                 {modo === 'taller' && p.porEnlace && ' por el enlace del vehículo'}
               </p>
             )}
@@ -388,16 +402,5 @@ export function PropuestasOrden({ ordenId, modo, version, alDecidir, cerrada = f
         </p>
       )}
     </section>
-  );
-}
-
-function FotoPropuesta({ ruta, alt }: { ruta: string; alt: string }) {
-  const url = useArchivo(ruta);
-  if (!url) return <span className="aspect-square rounded-md bg-muted" />;
-  return (
-    <a href={url} target="_blank" rel="noreferrer" className="block">
-      {/* eslint-disable-next-line @next/next/no-img-element -- imagen protegida (blob local) */}
-      <img src={url} alt={alt} className="aspect-square w-full rounded-md object-cover" />
-    </a>
   );
 }
