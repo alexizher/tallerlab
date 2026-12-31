@@ -233,6 +233,8 @@ describe('Catálogos de partes (integración)', () => {
   });
 
   it('propone para el inventario lo que usan los modelos del taller y no tiene', async () => {
+    // La KTZ 150 no tiene ficha; la KTZ 125 sí.
+    await prisma.moto.update({ where: { id: motoId }, data: { modelo: 'KTZ 125' } });
     const jefe = await prisma.usuario.create({
       data: { email: 'a@t.example', membresias: { create: { tallerId, rol: 'ADMIN' } } },
     });

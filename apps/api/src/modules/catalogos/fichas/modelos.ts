@@ -38,7 +38,6 @@ const INTERVALOS = [
   ['Aceite de motor: cambiar', 3000],
   ['Pastillas de freno: verificar', 6000],
   ['Bujía: cambiar', 12000],
-  ['Filtro de aire: cambiar', 12000],
 ] as const;
 
 /** 500 km y después cada 2.500 hasta 30.000: la tabla más larga de las fichas. */
