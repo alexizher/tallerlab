@@ -74,5 +74,6 @@ function aRepuesto(r: RepuestoInstaladoVista): HistorialCliente['repuestosInstal
     proximoCambio: r.proximoCambio ?? null,
     garantiaHasta: r.garantiaHasta,
     reemplazadoEn: iso(r.reemplazadoEn),
+    instalacion: r.instalacion ?? null,
   };
 }

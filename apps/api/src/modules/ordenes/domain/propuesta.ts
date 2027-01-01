@@ -1,5 +1,9 @@
 import { DomainEvent, Result } from '../../../shared/domain/index.js';
-import { procedenciaDe, type ProcedenciaRepuesto } from '@tallerlab/contracts';
+import {
+  faltaPiezaDelCliente,
+  procedenciaDe,
+  type ProcedenciaRepuesto,
+} from '@tallerlab/contracts';
 import type { DatosPiezaOrden, LineaOrden, TipoLinea } from './orden.js';
 
 export type EstadoPropuesta = 'PENDIENTE' | 'ESPERANDO_PAGO' | 'APROBADA' | 'RECHAZADA';
@@ -18,6 +22,9 @@ export interface DatosPropuesta extends DatosPiezaOrden {
   readonly requierePagoAnticipado: boolean;
   /** El cliente ya subió el comprobante de pago. */
   readonly tieneComprobante: boolean;
+  /** Cuándo llegó la pieza que trae el cliente, y quién la recibió. */
+  readonly piezaEntregadaEn?: Date | null;
+  readonly piezaRecibidaPor?: string | null;
 }
 
 export class RepuestoPropuesto extends DomainEvent<{
@@ -152,6 +159,20 @@ export class Propuesta {
     return Result.ok(new Propuesta({ ...this.datos, estado: 'RECHAZADA' }));
   }
 
+  /** Mostrador recibe la pieza que trae el cliente. Puede llegar antes de que confirme. */
+  recibirPieza(
+    recibidaPor: string,
+    ahora: Date,
+  ): Result<Propuesta, 'NO_LA_TRAE_EL_CLIENTE' | 'YA_RESUELTA' | 'PIEZA_YA_RECIBIDA'> {
+    if (this.datos.procedencia !== 'TRAIDO_POR_CLIENTE')
+      return Result.fail('NO_LA_TRAE_EL_CLIENTE');
+    if (this.datos.estado === 'RECHAZADA') return Result.fail('YA_RESUELTA');
+    if (!faltaPiezaDelCliente(this.datos)) return Result.fail('PIEZA_YA_RECIBIDA');
+    return Result.ok(
+      new Propuesta({ ...this.datos, piezaEntregadaEn: ahora, piezaRecibidaPor: recibidaPor }),
+    );
+  }
+
   /** Línea que entra a la orden cuando el cliente aprueba. */
   comoLinea(): LineaOrden {
     return {
@@ -174,7 +195,8 @@ export class Propuesta {
 
 /**
  * Hay stock si cada repuesto aprobado está en inventario con la cantidad pedida.
- * Un ítem que no viene del inventario hay que conseguirlo. La mano de obra no pide stock.
+ * Un ítem que no viene del inventario hay que conseguirlo, y el que trae el cliente hay que
+ * esperarlo hasta que lo entregue. La mano de obra no pide stock.
  */
 export function hayStockPara(
   aprobadas: readonly Propuesta[],
@@ -182,7 +204,8 @@ export function hayStockPara(
 ): boolean {
   return aprobadas.every((p) => {
     const { tipo, repuestoId, cantidad } = p.datos;
-    if (tipo === 'MANO_OBRA' || p.datos.procedencia === 'TRAIDO_POR_CLIENTE') return true;
+    if (tipo === 'MANO_OBRA') return true;
+    if (p.datos.procedencia === 'TRAIDO_POR_CLIENTE') return !faltaPiezaDelCliente(p.datos);
     return repuestoId !== null && (stock.get(repuestoId) ?? 0) >= cantidad;
   });
 }

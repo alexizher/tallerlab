@@ -4,7 +4,7 @@ import { unidadVida } from '@tallerlab/contracts';
 import { proximoCambio } from '../../../shared/domain/vida-instalada.js';
 import { nombreInstalado } from '../../../shared/infrastructure/nombre-instalado.js';
 import { Inject, Injectable } from '@nestjs/common';
-import type { ExportacionCliente, OrdenDelCliente } from '@tallerlab/contracts';
+import type { CambioAnotado, ExportacionCliente, OrdenDelCliente } from '@tallerlab/contracts';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
 import { fechaColombia } from '../../../shared/domain/index.js';
 import type { HistorialClienteRepositorio, RepuestoInstaladoVista } from '../domain/puertos.js';
@@ -159,6 +159,26 @@ export class PrismaHistorialCliente implements HistorialClienteRepositorio {
     };
   }
 
+  async cambiosDeMoto(motoId: string): Promise<CambioAnotado[]> {
+    const filas = await this.prisma.repuestoInstalado.findMany({
+      where: { motoId, reemplazadoEn: null, vidaKm: { not: null } },
+      orderBy: { instaladoEn: 'desc' },
+      select: {
+        descripcion: true,
+        marca: true,
+        kmInstalacion: true,
+        vidaKm: true,
+        repuesto: { select: { nombre: true, marca: true } },
+      },
+    });
+    return filas.map((r) => ({
+      descripcion: nombreInstalado(r.descripcion, r.repuesto?.nombre),
+      marca: r.marca ?? r.repuesto?.marca ?? null,
+      kmInstalacion: r.kmInstalacion,
+      vidaKm: r.vidaKm!,
+    }));
+  }
+
   async instalados(clienteId: string): Promise<RepuestoInstaladoVista[]> {
     const filas = await this.prisma.repuestoInstalado.findMany({
       where: { moto: { clienteId } },
@@ -176,6 +196,13 @@ export class PrismaHistorialCliente implements HistorialClienteRepositorio {
         vidaUnidad: true,
         garantiaHasta: true,
         reemplazadoEn: true,
+        ordenId: true,
+        lineaOrden: {
+          select: {
+            id: true,
+            fotosInstalacion: { select: { id: true, momento: true }, orderBy: { momento: 'asc' } },
+          },
+        },
         repuesto: { select: { nombre: true, marca: true } },
         moto: { select: { placa: true, kmDiario: true } },
       },
@@ -188,6 +215,17 @@ export class PrismaHistorialCliente implements HistorialClienteRepositorio {
       placa: r.moto.placa,
       instaladoEn: r.instaladoEn,
       kmInstalacion: r.kmInstalacion,
+      instalacion: r.lineaOrden?.fotosInstalacion.length
+        ? {
+            ordenId: r.ordenId,
+            lineaId: r.lineaOrden.id,
+            descripcion: nombreInstalado(r.descripcion, r.repuesto?.nombre),
+            fotos: r.lineaOrden.fotosInstalacion.map((f) => ({
+              momento: f.momento,
+              version: f.id,
+            })),
+          }
+        : null,
       proximoCambio: proximoCambio(
         { ...r, vidaUnidad: unidadVida.parse(r.vidaUnidad) },
         r.moto.kmDiario === null ? null : Number(r.moto.kmDiario),

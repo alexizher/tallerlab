@@ -1,6 +1,6 @@
 import { procedenciaDe, PROCEDENCIA_REPUESTO } from '@tallerlab/contracts';
 import { unidadVida } from '@tallerlab/contracts';
-import { proximoCambio } from '../../../shared/domain/vida-instalada.js';
+import { cuandoVuelve, proximoCambio } from '../../../shared/domain/vida-instalada.js';
 import { nombreInstalado } from '../../../shared/infrastructure/nombre-instalado.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { CIFRADOR, type Cifrador } from '../../../shared/domain/index.js';
@@ -81,7 +81,14 @@ export class PrismaNotificaciones
     if (EVENTOS_DE_ORDEN.has(tipo)) {
       const orden = await this.prisma.orden.findUnique({
         where: { id: agregadoId },
-        select: { id: true, numero: true, total: true, motoId: true },
+        select: {
+          id: true,
+          numero: true,
+          total: true,
+          motoId: true,
+          kmIngreso: true,
+          lineas: { where: { tipo: 'MANO_OBRA' } },
+        },
       });
       if (!orden) return null;
       const instalados =
@@ -102,8 +109,23 @@ export class PrismaNotificaciones
         const nombre = nombreInstalado(i.descripcion, i.repuesto?.nombre);
         return `${nombre} (${PROCEDENCIA_REPUESTO[procedenciaDe(i)]})${texto ? `: ${texto}` : ''}`;
       });
+      const regresos =
+        tipo === 'ordenes.orden_entregada'
+          ? orden.lineas.flatMap(
+              (l) =>
+                cuandoVuelve(
+                  l.descripcion,
+                  {
+                    ...l,
+                    kmInstalacion: orden.kmIngreso,
+                    vidaUnidad: unidadVida.parse(l.vidaUnidad),
+                  },
+                  l.regresoSinCosto,
+                ) ?? [],
+            )
+          : [];
       return this.deMoto(orden.motoId, {
-        repuestosInstalados,
+        repuestosInstalados: [...repuestosInstalados, ...regresos],
         garantiaInstalacion: instalados.some((i) => i.procedencia === 'TRAIDO_POR_CLIENTE'),
         ordenId: orden.id,
         numeroOrden: orden.numero,

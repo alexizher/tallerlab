@@ -10,47 +10,7 @@ import {
   sufijo,
   tokenAdmin,
 } from './apoyo.js';
-
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-);
-
-// El recorrido guiado se abre la primera vez y tapa la pantalla: aquí ya se da por visto.
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
-});
-
-async function clienteConMoto(placa: string): Promise<{ email: string; motoId: string }> {
-  const accessToken = await tokenAdmin();
-  const email = `mostrador.${sufijo()}@correo.example`;
-  const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
-  const cliente = await fetch(`${API}/clientes`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      email,
-      nombre: 'Cliente de mostrador',
-      telefono: `3${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
-      aceptaTratamientoDatos: true,
-    }),
-  });
-  const { id } = (await cliente.json()) as { id: string };
-  const moto = await fetch(`${API}/clientes/${id}/motos`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      placa,
-      marca: 'Kuntur',
-      modelo: 'KMAX',
-      anio: 2023,
-      cilindraje: 155,
-      kmActual: 12000,
-    }),
-  });
-  expect(moto.status).toBe(201);
-  return { email, motoId: ((await moto.json()) as { id: string }).id };
-}
+import { clienteConMoto, entrarComoAdmin, ordenEnDiagnostico, PNG } from './mostrador.js';
 
 test('de la reserva a la entrega: recepción, repuesto aprobado, pago con Bre-B y firma', async ({
   page,
@@ -162,6 +122,13 @@ test('de la reserva a la entrega: recepción, repuesto aprobado, pago con Bre-B 
   await expect(page.getByText('Aprobado')).toBeVisible();
   await avanzar('Empezar reparación');
   await avanzar('Pasar a control de calidad');
+  // El mecánico deja la foto de la pieza retirada; la nueva es opcional.
+  await page.getByLabel('Pieza retirada de Kit de arrastre').setInputFiles({
+    name: 'vieja.png',
+    mimeType: 'image/png',
+    buffer: PNG,
+  });
+  await expect(page.getByAltText('Pieza retirada: Kit de arrastre')).toBeVisible();
   await avanzar('Marcar lista para entrega');
 
   // El cliente ve cómo pagar y sube el comprobante de la transferencia.
@@ -178,6 +145,7 @@ test('de la reserva a la entrega: recepción, repuesto aprobado, pago con Bre-B 
   // Recepción confirma el pago y entrega con la firma del cliente.
   await page.reload();
   await expect(page.getByRole('button', { name: 'Ver comprobante del cliente' })).toBeVisible();
+  await page.getByLabel('Referencia de la transferencia (opcional)').fill('BREB-4471');
   await page.getByRole('button', { name: /Registrar pago de/ }).click();
   await expect(page.getByRole('heading', { name: 'Entregar el vehículo' })).toBeVisible();
   const lienzoSalida = page.getByLabel('Firma del cliente').last();
@@ -197,6 +165,8 @@ test('de la reserva a la entrega: recepción, repuesto aprobado, pago con Bre-B 
   await cliente.reload();
   await expect(cliente.getByRole('heading', { name: 'Entregamos tu vehículo' })).toBeVisible();
   await expect(cliente.getByText('Este recibo no es factura electrónica.')).toBeVisible();
+  await expect(cliente.getByText(/Bre-B, referencia BREB-4471/)).toBeVisible();
+  await expect(cliente.getByAltText('Pieza retirada: Kit de arrastre')).toBeVisible();
   await cliente.goto('/mi-moto/perfil');
   const instalados = cliente.locator('section').filter({
     has: cliente.getByRole('heading', { name: 'Repuestos instalados', exact: true }),
@@ -208,6 +178,7 @@ test('de la reserva a la entrega: recepción, repuesto aprobado, pago con Bre-B 
   await expect(propia).not.toContainText('Próximo cambio');
   await expect(externa).toContainText('Comprado por fuera');
   await expect(externa).toContainText('16.350 km');
+  await expect(externa.getByAltText('Pieza retirada: Kit de arrastre')).toBeVisible();
   await celular.close();
 
   // Entregada, la orden sale del tablero del taller.
@@ -221,12 +192,31 @@ test('de la reserva a la entrega: recepción, repuesto aprobado, pago con Bre-B 
   await page.goBack();
   await page.getByRole('link', { name: 'Buscar otra' }).click();
   await page.getByLabel('Modelo').fill('ns 200 fi');
-  await page.getByRole('button', { name: /Centella NS 200 FI/ }).click();
+  await page.getByRole('link', { name: 'Centella NS 200 FI' }).click();
   await expect(page.getByRole('heading', { name: 'Rodar Centella NS 200 FI' })).toBeVisible();
-  await expect(page.getByText('Torques de apriete')).toBeVisible();
+  const partes = page.getByRole('navigation', { name: 'Partes de la ficha' });
+  await partes.getByRole('button', { name: 'Torques' }).click();
+  await expect(page.getByRole('region', { name: 'Torques de apriete' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'A la mano' })).toBeHidden();
+  const mapa = page.getByRole('region', { name: 'Torques sobre la moto' });
+  await mapa.getByRole('button', { name: 'Bujía' }).click();
+  await expect(mapa.getByRole('button', { name: 'Bujía' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(mapa.getByRole('listitem')).toContainText('Bujía');
+  await partes.getByRole('button', { name: 'Kit' }).click();
   const kit = page.getByRole('region', { name: 'Kit de arrastre' });
-  await expect(kit.getByText('Cadena 520 x 108 · piñón 14 · corona 40')).toBeVisible();
+  await expect(
+    kit.getByRole('img', { name: /^Cadena 520 x 108 · piñón 14 · corona 40/ }),
+  ).toBeVisible();
   await expect(kit.getByText('Más velocidad: piñón de 15')).toBeVisible();
+
+  // En computador "A la mano" queda siempre a la vista, al lado de la parte escogida.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.getByRole('region', { name: 'A la mano' })).toBeVisible();
+  await expect(kit).toBeInViewport();
+  await partes.getByRole('button', { name: 'Revisión' }).click();
+  await expect(kit).toBeHidden();
+  // Su manual dice "cada 2.500 km": señalar una sola revisión escondería el aceite.
+  await expect(page.getByText('Este manual dice cada cuánto se hace cada trabajo')).toBeVisible();
 });
 
 test('el taller registra una compra, prepara el pedido sugerido y marca la factura pagada', async ({
@@ -268,6 +258,179 @@ test('el taller registra una compra, prepara el pedido sugerido y marca la factu
   await page.getByRole('button', { name: 'Facturas y cuentas por pagar' }).click();
   await page.getByRole('button', { name: 'Marcar como pagada' }).click();
   await expect(page.getByText('La factura quedó pagada.', { exact: true })).toBeVisible();
+});
+
+test('un segundo código de barras encuentra el repuesto en inventario, compras y órdenes', async ({
+  page,
+}) => {
+  const token = await tokenAdmin();
+  const n = sufijo();
+  const nombre = `Bujía dos códigos ${n}`;
+  const otroCodigo = `EAN-${n}`;
+  await llamar(token, 'POST', '/inventario/repuestos', {
+    sku: `BD-${n}`,
+    nombre,
+    precioVenta: 14_000,
+    stockMinimo: 0,
+  });
+  const { id } = await ordenEnDiagnostico({ marca: 'MXT', modelo: 'QTR 125', cilindraje: 125 });
+
+  await entrarComoAdmin(page);
+  await page.goto('/taller/inventario');
+  await page.getByLabel('Buscar por código o nombre').fill(nombre);
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await page.getByRole('button', { name: new RegExp(nombre) }).click();
+  await page.getByLabel('Código nuevo').fill(otroCodigo);
+  await page.getByRole('button', { name: 'Agregar código' }).click();
+  await expect(page.getByRole('list', { name: 'Códigos adicionales' })).toContainText(otroCodigo);
+
+  // Un lector USB escribe el código y Enter.
+  await page.goto('/taller/inventario/compras');
+  await page.getByRole('button', { name: 'Nueva factura' }).click();
+  const buscador = page.getByLabel('Buscar repuesto por código o nombre');
+  await buscador.fill(otroCodigo);
+  await buscador.press('Enter');
+  await expect(page.getByText(`${nombre} quedó en la línea 1.`)).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Repuesto 1', exact: true })).toHaveValue(/.+/);
+  await buscador.fill(otroCodigo);
+  await buscador.press('Enter');
+  await expect(page.getByText(/ya está en la línea 1/)).toBeVisible();
+  await expect(page.getByLabel('Cantidad 1')).toHaveValue('1');
+
+  await page.goto(`/taller/ordenes/${id}`);
+  await page.getByRole('button', { name: 'Cotizar repuesto o mano de obra' }).click();
+  await page.getByLabel('Procedencia').selectOption('INVENTARIO');
+  await page.getByLabel('Nombre o código').fill(otroCodigo);
+  await page.getByLabel('Nombre o código').press('Enter');
+  await expect(page.getByLabel('Qué se necesita')).toHaveValue(nombre);
+  await expect(page.getByLabel('Precio por unidad (pesos)')).toHaveValue('14000');
+});
+
+test('la ficha del modelo llena la pieza que trae el cliente sin escribir', async ({ page }) => {
+  const { id } = await ordenEnDiagnostico({ marca: 'MXT', modelo: 'QTR 125', cilindraje: 125 });
+  await entrarComoAdmin(page);
+  await page.goto(`/taller/ordenes/${id}`);
+  await page.getByRole('button', { name: 'Cotizar repuesto o mano de obra' }).click();
+  await page.getByLabel('Procedencia').selectOption('TRAIDO_POR_CLIENTE');
+  const ficha = page.getByRole('region', { name: 'Lo que usa MXT QTR 125' });
+  await ficha.getByRole('button', { name: 'Bujía CHISPAX D8-DEMO' }).click();
+
+  await expect(page.getByLabel('Qué se necesita')).toHaveValue('Bujía CHISPAX D8-DEMO');
+  await expect(page.getByLabel('Marca', { exact: true })).toHaveValue('CHISPAX');
+  await expect(page.getByLabel('Cada cuántos km').last()).toHaveValue('12500');
+  await expect(page.getByLabel('Precio por unidad (pesos)')).toHaveValue('0');
+  await expect(page.getByLabel('Procedencia')).toHaveValue('TRAIDO_POR_CLIENTE');
+
+  // Borrar el nombre borra lo que se llenó con él y vuelve a ofrecer la ficha.
+  await page.getByLabel('Qué se necesita').fill('');
+  await expect(page.getByLabel('Marca', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Cada cuántos km').last()).toHaveValue('');
+  await expect(ficha).toBeVisible();
+
+  await page.getByRole('button', { name: 'Mano de obra', exact: true }).click();
+  await page.getByRole('button', { name: 'Cambiar aceite de motor' }).click();
+  await expect(page.getByLabel('Qué trabajo')).toHaveValue('Cambiar aceite de motor');
+});
+
+test('el inventario se recorre por páginas y conserva la búsqueda', async ({ page }) => {
+  const token = await tokenAdmin();
+  const lote = `Lote ${sufijo()}`;
+  const TOTAL = 23;
+  for (let i = 1; i <= TOTAL; i++) {
+    const numero = String(i).padStart(2, '0');
+    await llamar(token, 'POST', '/inventario/repuestos', {
+      sku: `${lote}-${numero}`,
+      nombre: `${lote} pieza ${numero}`,
+      precioVenta: 1000,
+      stockMinimo: 0,
+    });
+  }
+  await entrarComoAdmin(page);
+  await page.goto('/taller/inventario');
+  await page.getByLabel('Buscar por código o nombre').fill(lote);
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+
+  const paginas = page.getByRole('navigation', { name: 'Páginas de inventario' });
+  await expect(paginas).toContainText(`Página 1 de 2 · ${TOTAL} en total`);
+  await expect(page.getByRole('button', { name: `${lote} pieza 21` })).toBeHidden();
+  await paginas.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(page.getByRole('button', { name: `${lote} pieza 23` })).toBeVisible();
+  await expect(page.getByRole('button', { name: `${lote} pieza 01` })).toBeHidden();
+  await expect(paginas.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+});
+
+test('entregadas busca al tocar Filtrar', async ({ page }) => {
+  await entrarComoAdmin(page);
+  const placa = page.getByRole('textbox', { name: 'Placa', exact: true });
+  const pedidos: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/ordenes/entregadas?')) pedidos.push(r.url());
+  });
+  await page.goto('/taller/entregadas');
+  await expect.poll(() => pedidos.length).toBeGreaterThan(0);
+  const alAbrir = pedidos.length;
+  await placa.fill('zzz99z');
+  expect(pedidos).toHaveLength(alAbrir);
+  await page.getByRole('button', { name: 'Filtrar' }).click();
+  await expect(page.getByText('No hay vehículos entregados con ese filtro.')).toBeVisible();
+  expect(pedidos.at(-1)).toContain('placa=ZZZ99Z');
+  await page.getByRole('button', { name: 'Limpiar' }).click();
+  await expect(placa).toHaveValue('');
+  await expect.poll(() => pedidos.at(-1)).not.toContain('placa=');
+});
+
+test('el tablero marca la orden demorada y mostrador ve la entrega sugerida', async ({ page }) => {
+  const { id } = await ordenEnDiagnostico();
+  // Los promedios salen de días de trabajo: aquí se responde como si ya existieran.
+  await page.route('**/api/tiempos/demoradas', (ruta) =>
+    ruta.fulfill({
+      json: [{ ordenId: id, etapa: 'EN_DIAGNOSTICO', horas: 50, promedioHoras: 3.5 }],
+    }),
+  );
+  await page.route(`**/api/tiempos/ordenes/${id}/entrega`, (ruta) =>
+    ruta.fulfill({ json: { fecha: '2027-01-15', ordenes: 8 } }),
+  );
+  await entrarComoAdmin(page);
+  await page.goto('/taller');
+  const tarjeta = page.locator(`a[href="/taller/ordenes/${id}"]`);
+  await expect(tarjeta).toContainText('Demorada: lleva 2 días 2 h aquí, lo normal es 3 h 30 min');
+  await expect(page.getByText('Demorada:')).toHaveCount(1);
+
+  await tarjeta.click();
+  const sugerida = page.getByText('Entrega sugerida:');
+  await expect(sugerida).toContainText('15 de enero');
+  await expect(sugerida).toContainText('Según lo que tardaron 8 órdenes');
+});
+
+test('al escribir un repuesto sugiere el del inventario y llena precio y vida', async ({
+  page,
+}) => {
+  const token = await tokenAdmin();
+  const codigo = sufijo();
+  const nombre = `Bujía iridio ${codigo}`;
+  const { id: repuestoId } = (await llamar(token, 'POST', '/inventario/repuestos', {
+    sku: `BJ-${codigo}`,
+    nombre,
+    precioVenta: 32000,
+    stockMinimo: 1,
+    vidaKm: 9000,
+  })) as { id: string };
+  expect(repuestoId).toBeTruthy();
+  const { id: ordenId } = await ordenEnDiagnostico();
+
+  await entrarComoAdmin(page);
+  await page.goto(`/taller/ordenes/${ordenId}`);
+  await page.getByRole('button', { name: 'Cotizar repuesto o mano de obra' }).click();
+  await page.getByLabel('Qué se necesita').fill(`iridio ${codigo}`);
+  await page
+    .getByRole('region', { name: 'Piezas parecidas' })
+    .getByRole('button', { name: new RegExp(nombre) })
+    .click();
+
+  await expect(page.getByLabel('Qué se necesita')).toHaveValue(nombre);
+  await expect(page.getByLabel('Procedencia')).toHaveValue('INVENTARIO');
+  await expect(page.getByLabel('Precio por unidad (pesos)')).toHaveValue('32000');
+  await expect(page.getByLabel('Cada cuántos km').last()).toHaveValue('9000');
 });
 
 test('el taller previsualiza, guarda y restaura la plantilla de SOAT', async ({ page }) => {
@@ -362,47 +525,10 @@ test('con la sesión del taller abierta, la parte del cliente explica cómo sali
 test('el dueño ve y aprueba un repuesto desde el enlace de la moto, sin cuenta', async ({
   page,
 }) => {
-  const admin = await tokenAdmin();
-  const { motoId } = await clienteConMoto(placaUnica());
-  const recibir = new FormData();
-  recibir.append(
-    'datos',
-    JSON.stringify({
-      motoId,
-      fallaReportada: 'Frena mal',
-      kmIngreso: 12000,
-      gasolina: 50,
-      checklist: [{ item: 'Llantas', estado: 'BIEN' }],
-    }),
-  );
-  recibir.append('firma', new Blob([PNG], { type: 'image/png' }), 'firma.png');
-  const recepcion = await fetch(`${API}/ordenes/recepcion`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${admin}` },
-    body: recibir,
+  const { token } = await ordenConPropuesta({
+    descripcion: 'Pastillas de freno delanteras',
+    precioUnitario: 45000,
   });
-  expect(recepcion.status).toBe(201);
-  const { id } = (await recepcion.json()) as { id: string };
-  const { version } = (await llamar(admin, 'GET', `/ordenes/${id}`)) as { version: number };
-  await llamar(admin, 'POST', `/ordenes/${id}/transiciones`, { accion: 'DIAGNOSTICAR', version });
-  const proponer = new FormData();
-  proponer.append(
-    'datos',
-    JSON.stringify({
-      descripcion: 'Pastillas de freno delanteras',
-      cantidad: 1,
-      precioUnitario: 45000,
-      motivo: 'Están gastadas',
-    }),
-  );
-  proponer.append('foto_0', new Blob([PNG], { type: 'image/png' }), 'pastillas.png');
-  const propuesta = await fetch(`${API}/ordenes/${id}/propuestas`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${admin}` },
-    body: proponer,
-  });
-  expect(propuesta.status).toBe(201);
-  const { token } = (await llamar(admin, 'POST', `/motos/${motoId}/enlace`)) as { token: string };
 
   await page.goto(`/m/${token}`);
   await expect(page.getByText('El mecánico necesita tu aprobación')).toBeVisible();
@@ -412,6 +538,31 @@ test('el dueño ve y aprueba un repuesto desde el enlace de la moto, sin cuenta'
 
   await expect(page.getByText('Aprobado', { exact: true })).toBeVisible();
   await expect(page.getByText('Trabajos y repuestos')).toBeVisible();
+});
+
+test('el dueño confirma que trae la pieza y mostrador la recibe', async ({ page, browser }) => {
+  const { id, token } = await ordenConPropuesta({
+    descripcion: 'Espejo izquierdo',
+    procedencia: 'TRAIDO_POR_CLIENTE',
+    marca: 'Genérico',
+    precioUnitario: 0,
+  });
+  const dueno = await (await browser.newContext()).newPage();
+  await dueno.goto(`/m/${token}`);
+  await expect(dueno.getByText('Lo trae el cliente')).toBeVisible();
+  await dueno.getByRole('button', { name: 'Confirmo que lo traigo' }).click();
+  await expect(dueno.getByText('Confirmado. Entrega la pieza en el taller.')).toBeVisible();
+
+  await entrarComoAdmin(page);
+  await page.goto(`/taller/ordenes/${id}`);
+  await expect(page.getByText('Esperando repuesto').first()).toBeVisible();
+  await page.getByRole('button', { name: 'El cliente entregó la pieza' }).click();
+
+  await expect(page.getByText(/^El cliente entregó la pieza el/)).toBeVisible();
+  await expect(page.getByText('En reparación', { exact: true }).first()).toBeVisible();
+  await dueno.reload();
+  await expect(dueno.getByText('Aprobado', { exact: true })).toBeVisible();
+  await dueno.context().close();
 });
 
 test('recepción pasa una moto registrada a nombre de otro a su dueño real', async ({ page }) => {
@@ -455,14 +606,6 @@ test('recepción pasa una moto registrada a nombre de otro a su dueño real', as
     page.getByRole('button', { name: new RegExp(`${duenoReal} ${placa}`) }),
   ).toBeVisible();
 });
-
-async function entrarComoAdmin(page: Page): Promise<void> {
-  await page.goto('/entrar');
-  await page.getByLabel('Correo').fill(ADMIN.email);
-  await page.getByLabel('Contraseña', { exact: true }).fill(ADMIN.password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/taller$/);
-}
 
 /** Pulsa la acción de avance y espera a que el estado cambie (el botón desaparece). */
 async function avanzarOrden(page: Page, accion: string): Promise<void> {
@@ -695,3 +838,21 @@ test('el admin archiva, restaura y elimina la ficha de un cliente de prueba', as
   await expect(cliente).toBeHidden();
   await expect(page.getByRole('heading', { name: nombre, exact: true })).toBeHidden();
 });
+
+/** Una orden sin paquete, ya en diagnóstico. */
+/** Una orden en diagnóstico con una propuesta sin decidir, y el enlace del dueño. */
+async function ordenConPropuesta(pieza: object): Promise<{ id: string; token: string }> {
+  const admin = await tokenAdmin();
+  const { id, motoId } = await ordenEnDiagnostico();
+  const proponer = new FormData();
+  proponer.append('datos', JSON.stringify({ cantidad: 1, motivo: 'Están gastadas', ...pieza }));
+  proponer.append('foto_0', new Blob([PNG], { type: 'image/png' }), 'pastillas.png');
+  const propuesta = await fetch(`${API}/ordenes/${id}/propuestas`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${admin}` },
+    body: proponer,
+  });
+  expect(propuesta.status).toBe(201);
+  const { token } = (await llamar(admin, 'POST', `/motos/${motoId}/enlace`)) as { token: string };
+  return { id, token };
+}

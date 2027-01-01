@@ -61,6 +61,12 @@ export const ubicacionTaller = z.object({
 });
 export type UbicacionTaller = z.infer<typeof ubicacionTaller>;
 
+/** Celular del taller, sin +57. */
+export const whatsappTaller = z
+  .string()
+  .trim()
+  .regex(/^3\d{9}$/, 'Celular de 10 dígitos que empieza por 3');
+
 export const configuracionTaller = z.object({
   nombre: z.string(),
   vehiculos: vehiculosAtendidos,
@@ -75,6 +81,9 @@ export const configuracionTaller = z.object({
   logoUrl: z.string().nullable(),
   colorPrimario: z.string().nullable(),
   colorSecundario: z.string().nullable(),
+  /** Textos propios de la pantalla de ingreso del personal. Sin ellos se usan los de siempre. */
+  ingresoTitulo: z.string().nullable().default(null),
+  ingresoTexto: z.string().nullable().default(null),
   resenaUrl: z.string().nullable(),
   tieneQr: z.boolean(),
   /** Con ubicación, el taller sale en los talleres cercanos del bot de Telegram. */
@@ -91,19 +100,28 @@ export const datosPagoTaller = configuracionTaller.pick({
 export type DatosPagoTaller = z.infer<typeof datosPagoTaller>;
 
 /** Lo que muestra la página de inicio sin sesión. */
-export const vitrinaTaller = configuracionTaller.pick({
-  nombre: true,
-  vehiculos: true,
-  razonSocial: true,
-  nit: true,
-  correoContacto: true,
-  direccion: true,
-  whatsapp: true,
-  horario: true,
-  logoUrl: true,
-  colorPrimario: true,
-  colorSecundario: true,
-});
+export const vitrinaTaller = configuracionTaller
+  .pick({
+    nombre: true,
+    vehiculos: true,
+    razonSocial: true,
+    nit: true,
+    correoContacto: true,
+    direccion: true,
+    whatsapp: true,
+    horario: true,
+    logoUrl: true,
+    colorPrimario: true,
+    colorSecundario: true,
+    ingresoTitulo: true,
+    ingresoTexto: true,
+  })
+  .extend({
+    /** Sin horario o sin puestos, la web invita a escribirle al taller en vez de reservar. */
+    recibeReservas: z.boolean().default(true),
+    /** Hay QR o llave para pagar desde el enlace. */
+    recibeBreb: z.boolean().default(true),
+  });
 export type VitrinaTaller = z.infer<typeof vitrinaTaller>;
 
 export const actualizarConfiguracion = z.object({
@@ -119,11 +137,7 @@ export const actualizarConfiguracion = z.object({
   llaveBreb: llaveBreb.optional(),
   banco: z.string().trim().min(2).max(60).optional(),
   direccion: z.string().trim().min(5).max(160).optional(),
-  whatsapp: z
-    .string()
-    .trim()
-    .regex(/^3\d{9}$/, 'Celular de 10 dígitos que empieza por 3')
-    .optional(),
+  whatsapp: whatsappTaller.optional(),
   horario: horario.optional(),
   resenaUrl: enlaceResenas.nullable().optional(),
   ubicacion: ubicacionTaller.nullable().optional(),
@@ -137,6 +151,8 @@ export const actualizarConfiguracion = z.object({
     .regex(/^#[0-9A-Fa-f]{6}$/)
     .nullable()
     .optional(),
+  ingresoTitulo: z.string().trim().min(3).max(50).nullable().optional(),
+  ingresoTexto: z.string().trim().min(3).max(140).nullable().optional(),
 });
 export type ActualizarConfiguracion = z.infer<typeof actualizarConfiguracion>;
 

@@ -71,6 +71,6 @@ import { RolEnTaller } from './application/rol-en-taller.js';
     CrearAdminInicial,
     AdminInicialBootstrap,
   ],
-  exports: [CambiarRol, GestionarPersonal, EnviarEnlaceClave, SESION_CLIENTE],
+  exports: [CambiarRol, GestionarPersonal, EnviarEnlaceClave, DefinirClave, SESION_CLIENTE],
 })
 export class IdentidadModule {}

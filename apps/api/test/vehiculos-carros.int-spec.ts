@@ -1,7 +1,11 @@
 import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import type { ModeloMoto, VehiculosAtendidos } from '@tallerlab/contracts';
+import {
+  type ModeloSugerido,
+  motorizacionValida,
+  type VehiculosAtendidos,
+} from '@tallerlab/contracts';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { PrismaPlataforma } from '../src/shared/infrastructure/prisma/prisma-plataforma.service.js';
@@ -154,13 +158,15 @@ describe('Carros y motos según el taller (integración)', () => {
       .get('/motos/modelos')
       .set('Authorization', taller.recepcion.token)
       .expect(200);
-    const modelos = body as ModeloMoto[];
+    const modelos = body as ModeloSugerido[];
     expect(modelos).toContainEqual({
       tipo: 'CARRO',
       marca: 'Ribera',
       modelo: 'Prototipo',
       motor: null,
       cilindraje: 1598,
+      otrosCilindrajes: [],
+      frecuencia: 0,
     });
     expect(modelos).toContainEqual({
       tipo: 'MOTO',
@@ -168,8 +174,34 @@ describe('Carros y motos según el taller (integración)', () => {
       modelo: 'KMAX 155',
       motor: 'GASOLINA',
       cilindraje: 155,
+      otrosCilindrajes: [],
+      frecuencia: 0,
     });
     expect(modelos.filter((m) => m.tipo === 'CARRO').length).toBeGreaterThan(20);
+  });
+
+  it('sin cuenta se ven los carros comunes con sus versiones, pero no lo que registró el taller', async () => {
+    await configurar('AMBOS').expect(200);
+    await registrar('ABC123', { ...LAGOS, modelo: 'Prototipo Privado' }).expect(201);
+
+    const { body } = await en(taller).get('/motos/modelos/publicos').expect(200);
+    const modelos = body as ModeloSugerido[];
+    expect(modelos).toContainEqual(
+      expect.objectContaining({
+        tipo: 'CARRO',
+        marca: 'Kora',
+        modelo: 'Pica Vibrant',
+        motor: 'GASOLINA',
+        cilindraje: 1248,
+      }),
+    );
+    expect(modelos.find((m) => m.marca === 'Kora' && m.modelo === 'Pica')).toMatchObject({
+      cilindraje: 1248,
+      otrosCilindrajes: [998],
+    });
+    expect(modelos.some((m) => m.modelo === 'Prototipo Privado')).toBe(false);
+    for (const m of modelos.filter(({ tipo }) => tipo === 'CARRO'))
+      expect(motorizacionValida(m.tipo, m), `${m.marca} ${m.modelo}`).toBe(true);
   });
 
   it('un carro no recibe fichas ni catálogos de motos de su misma marca', async () => {
@@ -192,5 +224,27 @@ describe('Carros y motos según el taller (integración)', () => {
     expect(await pedir('/catalogos', carro.body.id)).toEqual([]);
     expect(await pedir('/catalogos/fichas/moto', moto.body.id)).not.toHaveLength(0);
     expect(await pedir('/catalogos', moto.body.id)).toHaveLength(1);
+  });
+
+  it('un carro recibe su ficha con las piezas para cotizar y no admite kit de arrastre', async () => {
+    await configurar('CARROS').expect(200);
+    const datos = { ...LAGOS, marca: 'Kora', modelo: 'Pica Vibrant', anio: 2022 };
+    const carro = await registrar('ABC123', { ...datos, cilindraje: 1248 }).expect(201);
+
+    const { body } = await en(taller)
+      .get(`/catalogos/fichas/moto?motoId=${carro.body.id}`)
+      .set('Authorization', taller.mecanico.token)
+      .expect(200);
+    expect(body).toEqual([expect.objectContaining({ tipo: 'CARRO', modelo: 'Pica 1.2' })]);
+
+    await en(taller)
+      .put('/catalogos/fichas/kora-pica-1-2/kit')
+      .set('Authorization', taller.mecanico.token)
+      .send({ paso: '520', eslabones: 120, pinon: 15, corona: 40 })
+      .expect(404);
+    await en(taller)
+      .get('/catalogos/fichas/kora-pica-1-2')
+      .set('Authorization', taller.mecanico.token)
+      .expect(200);
   });
 });

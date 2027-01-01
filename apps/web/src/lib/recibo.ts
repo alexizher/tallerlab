@@ -20,8 +20,9 @@ const CONCEPTO: Record<Pago['tipo'], string> = {
   DEVOLUCION: 'Devolución al cliente',
 };
 
-/** No se guarda la referencia de Bre-B: lo que hay es el comprobante que subió el cliente. */
-export function textoMedio(pago: Pick<Pago, 'metodo' | 'conComprobante'>): string {
+/** Bre-B: la referencia si mostrador la anotó; si no, avisa que hay comprobante. */
+export function textoMedio(pago: Pick<Pago, 'metodo' | 'conComprobante' | 'referencia'>): string {
+  if (pago.metodo === 'BREB' && pago.referencia) return `Bre-B, referencia ${pago.referencia}`;
   if (pago.metodo === 'BREB' && pago.conComprobante) return 'Bre-B (comprobante adjunto)';
   return MEDIO[pago.metodo];
 }

@@ -34,7 +34,7 @@ export type ErrorFotos =
   | 'OCUPADO'
   | ErrorImagen;
 
-/** Reduce cada foto a webp y la deja en el almacén, bajo la carpeta de la propuesta. */
+/** Reduce cada foto a webp y la deja en el almacén, bajo la carpeta de la propuesta o la línea. */
 @Injectable()
 export class GuardarFotosPropuesta {
   constructor(
@@ -44,9 +44,10 @@ export class GuardarFotosPropuesta {
 
   async ejecutar(
     ordenId: string,
-    propuestaId: string,
+    duenoId: string,
     fotos: readonly Buffer[],
     prefijo = 'foto',
+    carpeta: 'propuestas' | 'instalacion' = 'propuestas',
   ): Promise<Result<FotoPropuesta[], ErrorImagen>> {
     const procesadas = [];
     for (const bytes of fotos) {
@@ -56,7 +57,7 @@ export class GuardarFotosPropuesta {
     }
     const guardadas: FotoPropuesta[] = [];
     for (const [i, foto] of procesadas.entries()) {
-      const clave = `ordenes/${ordenId}/propuestas/${propuestaId}/${prefijo}-${i}.webp`;
+      const clave = `ordenes/${ordenId}/${carpeta}/${duenoId}/${prefijo}-${i}.webp`;
       await this.almacen.guardar(clave, foto);
       guardadas.push({ clave, bytes: foto.bytes.length, contentType: foto.contentType });
     }

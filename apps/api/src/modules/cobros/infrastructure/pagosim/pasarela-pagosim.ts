@@ -15,12 +15,24 @@ import {
   leerTransaccion,
   rechazoExplicito,
   resultadoSinDatos,
-  tarjetaPredeterminada,
 } from './formatos.js';
 
 const RUTA_CONSULTA = '/restpagos/transaction/response.json';
 const TIEMPO_MAXIMO_MS = 15_000;
 const VIGENCIA_JWT_MS = 10 * 60_000;
+/** La conexión no llegó a abrirse: PagoSim no recibió nada y repetir la llamada es seguro. */
+const SIN_CONECTAR: ReadonlySet<string> = new Set([
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/** `fetch` guarda en `cause` el error de red. */
+function codigoDeRed(error: unknown): string {
+  const { name, cause } = error as { name?: string; cause?: { code?: unknown } };
+  return typeof cause?.code === 'string' ? cause.code : (name ?? 'desconocido');
+}
 
 interface ConfiguracionPagoSim {
   /** Dirección base de la pasarela emulada, sin barra final. */
@@ -39,35 +51,22 @@ export class PasarelaPagoSim implements PasarelaPago {
     private readonly hacerFetch: typeof fetch = fetch,
   ) {}
 
+  /** Pide una sesión nueva: la guardada no demuestra que haya conexión. */
+  async preparar(): Promise<void> {
+    await this.iniciarSesion();
+  }
+
   async crearCliente(cliente: NuevoClientePasarela) {
     const cuerpo = await this.post(
       '/payment/v1/customer/create',
       datosCliente(cliente, this.config.prueba),
     );
-    if (rechazoExplicito(cuerpo)) throw new ErrorPasarela('PagoSim rechazó el cliente', true);
+    if (rechazoExplicito(cuerpo))
+      throw new ErrorPasarela('PagoSim rechazó el cliente', true, leerRazon(cuerpo));
     const clienteId = leerClienteId(cuerpo);
     if (!clienteId)
       throw new ErrorPasarela('PagoSim no devolvió el identificador del cliente', false);
     return { clienteId, ...leerTarjeta(cuerpo) };
-  }
-
-  async agregarTarjeta(clienteId: string, tokenTarjeta: string) {
-    const agregado = await this.post('/v1/customer/add/token', {
-      token_card: tokenTarjeta,
-      customer_id: clienteId,
-    });
-    if (rechazoExplicito(agregado)) throw new ErrorPasarela('PagoSim rechazó la tarjeta', true);
-    const tarjeta = tarjetaPredeterminada(agregado);
-    if (!tarjeta) throw new ErrorPasarela('PagoSim no devolvió la tarjeta agregada', false);
-    const respuesta = await this.post('/payment/v1/customer/reasign/card/default', {
-      ...tarjeta,
-      token: tokenTarjeta,
-      customer_id: clienteId,
-    });
-    if (rechazoExplicito(respuesta)) {
-      throw new ErrorPasarela('PagoSim rechazó el cambio de tarjeta predeterminada', true);
-    }
-    return leerTarjeta(agregado);
   }
 
   async cobrar(solicitud: SolicitudCobro): Promise<ResultadoPasarela> {
@@ -111,6 +110,10 @@ export class PasarelaPagoSim implements PasarelaPago {
 
   private async autenticar(): Promise<string> {
     if (this.jwt && this.jwt.venceEn > Date.now()) return this.jwt.valor;
+    return this.iniciarSesion();
+  }
+
+  private async iniciarSesion(): Promise<string> {
     const respuesta = await this.peticion(
       `${this.config.url}/v1/auth/login`,
       {
@@ -138,17 +141,12 @@ export class PasarelaPagoSim implements PasarelaPago {
       'Content-Type': 'application/json',
     };
     if (autenticada) headers.Authorization = `Bearer ${await this.autenticar()}`;
-    let respuesta: Response;
-    try {
-      respuesta = await this.hacerFetch(url, {
-        ...opciones,
-        headers,
-        redirect: 'error',
-        signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
-      });
-    } catch {
-      throw new ErrorPasarela('PagoSim no respondió', false);
-    }
+    const respuesta = await this.conectar(url, {
+      ...opciones,
+      headers,
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
+    });
     if (autenticada && respuesta.status === 401) this.jwt = null;
     const cuerpo: unknown = await respuesta.json().catch(() => null);
     if (!respuesta.ok) {
@@ -161,5 +159,15 @@ export class PasarelaPagoSim implements PasarelaPago {
     }
     if (cuerpo === null) throw new ErrorPasarela('PagoSim devolvió una respuesta ilegible', false);
     return cuerpo;
+  }
+
+  private async conectar(url: string, opciones: RequestInit, repetir = true): Promise<Response> {
+    try {
+      return await this.hacerFetch(url, opciones);
+    } catch (error) {
+      const codigo = codigoDeRed(error);
+      if (repetir && SIN_CONECTAR.has(codigo)) return this.conectar(url, opciones, false);
+      throw new ErrorPasarela(`PagoSim no respondió (${codigo})`, false);
+    }
   }
 }

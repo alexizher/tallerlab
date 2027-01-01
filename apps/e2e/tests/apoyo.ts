@@ -107,7 +107,9 @@ export async function llamarEn(
     ...(cuerpo === undefined ? {} : { body: JSON.stringify(cuerpo) }),
   });
   if (!res.ok && res.status !== 409) throw new Error(`${metodo} ${ruta}: ${res.status}`);
-  return res.status === 204 ? null : res.json();
+  // Hay altas que responden 201 sin cuerpo.
+  const texto = await res.text();
+  return texto ? JSON.parse(texto) : null;
 }
 
 /**
@@ -257,6 +259,10 @@ export async function limpiarTallerRegistrado(): Promise<void> {
       slug,
     );
     await cliente.query(
+      'DELETE FROM paquete_servicio WHERE taller_id IN (SELECT id FROM taller WHERE slug = $1)',
+      slug,
+    );
+    await cliente.query(
       'DELETE FROM configuracion_taller WHERE taller_id IN (SELECT id FROM taller WHERE slug = $1)',
       slug,
     );
@@ -351,6 +357,7 @@ export async function registrarTallerPorFormulario(page: Page): Promise<void> {
   await page.getByLabel('Dirección de tu taller').fill(TALLER_REGISTRADO);
   await page.getByRole('radio', { name: 'Motos y carros' }).check();
   await page.getByLabel('Tu nombre').fill('Dueño Registrado');
+  await page.getByLabel('WhatsApp del taller').fill('300 123 4567');
   await page.getByLabel('Tu correo').fill(EMAIL_REGISTRADO);
   await page.getByLabel('Contraseña').fill(PASSWORD_REGISTRADO);
   await page.getByRole('button', { name: 'Enviarme el código' }).click();
@@ -434,6 +441,33 @@ export async function datosDeTaller(
       periodosPagados: Number(fila.periodos),
       ordenes: Number(fila.ordenes),
     };
+  } finally {
+    await cliente.end();
+  }
+}
+
+/** Deja `cantidad` cobros rechazados, cada uno avisado por correo y por Telegram. */
+export async function crearHistorialDePrueba(slug: string, cantidad: number): Promise<void> {
+  const cliente = new pg.Client({ connectionString: DATABASE_URL });
+  await cliente.connect();
+  try {
+    await cliente.query(
+      'DELETE FROM cobro WHERE taller_id = (SELECT id FROM taller WHERE slug = $1)',
+      [slug],
+    );
+    await cliente.query(
+      `WITH nuevo AS (
+         INSERT INTO cobro (id, taller_id, periodo_inicio, periodo_fin, plan, valor_cop, intento,
+           estado, bill, creado_en)
+         SELECT gen_random_uuid(), t.id, now(), now() + interval '30 days', 'TALLER', 5000, n,
+           'RECHAZADO', t.slug || '-' || n, now() - n * interval '1 day'
+         FROM taller t, generate_series(1, $2::int) n WHERE t.slug = $1
+         RETURNING id, creado_en
+       )
+       INSERT INTO aviso_cobro (cobro_id, tipo, canal, enviado_en)
+       SELECT id, 'FALLO', canal, creado_en FROM nuevo, unnest(ARRAY['TALLER', 'TELEGRAM']) canal`,
+      [slug, cantidad],
+    );
   } finally {
     await cliente.end();
   }

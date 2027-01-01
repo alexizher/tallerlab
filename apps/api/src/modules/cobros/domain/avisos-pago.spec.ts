@@ -11,8 +11,9 @@ describe('avisosDePago', () => {
     expect(avisosDePago('PENDIENTE', true, creado, despues, ['PENDIENTE'])).toEqual([]);
     expect(avisosDePago('PENDIENTE', false, creado, despues, ['ABANDONADO'])).toEqual([]);
   });
-  it('no avisa aprobados', () => {
-    expect(avisosDePago('APROBADO', true, creado, despues)).toEqual([]);
+  it('avisa una vez que el pago quedó aprobado', () => {
+    expect(avisosDePago('APROBADO', true, creado, despues, ['PENDIENTE'])).toEqual(['APROBADO']);
+    expect(avisosDePago('APROBADO', true, creado, despues, ['APROBADO'])).toEqual([]);
   });
   it('avisa pendiente conocido y recuerda el abandono solo desde las dos horas', () => {
     expect(avisosDePago('PENDIENTE', true, creado, creado)).toEqual(['PENDIENTE']);

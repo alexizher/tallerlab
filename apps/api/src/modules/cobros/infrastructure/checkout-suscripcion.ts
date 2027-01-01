@@ -1,35 +1,48 @@
 import {
-  BadRequestException,
   ConflictException,
+  HttpException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { CIFRADOR, type Cifrador, RELOJ, type Reloj } from '../../../shared/domain/index.js';
 import { PrismaPlataforma } from '../../../shared/infrastructure/prisma/prisma-plataforma.service.js';
-import {
-  condicionesEnUso,
-  leerCatalogo,
-  leerCondiciones,
-  terminosDelSiguienteCobro,
-} from '../../../shared/infrastructure/taller/catalogo-planes.js';
+import { terminosDelSiguienteCobro } from '../../../shared/infrastructure/taller/catalogo-planes.js';
 import { ENV, type Env } from '../../../shared/infrastructure/config/env.js';
-import { PASARELA_PAGO, type PasarelaPago } from '../domain/pasarela-pago.js';
-import { fechaDeRenovacion, siguientePeriodo } from '../domain/reglas-cobro.js';
+import { ErrorPasarela, PASARELA_PAGO, type PasarelaPago } from '../domain/pasarela-pago.js';
+import { MOTIVO_MODO_PRUEBAS, modoCoincide, sinPagoDePrueba } from '../domain/modo-de-pago.js';
 import type {
   ConfirmacionPagoSim,
   EntradaCheckout,
   EstadoPagoSuscripcion,
   ServicioCheckoutSuscripcion,
 } from '../domain/checkout.js';
-import { aplicarPago } from './aplicar-pago.js';
-import { validarFirmaPagoSim } from './pagosim/firma.js';
+import { verificarYAplicar } from './confirmar-pagosim.js';
+import { configuracionDe, historialDe } from './consultas-suscripcion.js';
+import { periodoPorPagar } from './periodo-por-pagar.js';
+import { registrarCobro } from './registro-cobros.js';
+import { resolverCobro } from './resolver-cobro.js';
 import { tieneGratuidad } from '../../../shared/domain/estado-taller.js';
+
+/** Pagos que se consultan en PagoSim en cada revisión periódica. */
+const MAXIMO_POR_REVISION = 50;
+
+interface CobroPorConciliar {
+  readonly id: string;
+  readonly tallerId: string;
+  readonly bill: string;
+  readonly estado: EstadoPagoSuscripcion;
+  readonly valorCop: number;
+  readonly refPagoSim: string | null;
+}
 
 @Injectable()
 export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
+  private readonly logger = new Logger(CheckoutSuscripcion.name);
+
   constructor(
     private readonly prisma: PrismaPlataforma,
     @Inject(CIFRADOR) private readonly cifrador: Cifrador,
@@ -38,119 +51,13 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  async configuracion(tallerId: string) {
-    const ahora = this.reloj.ahora();
-    const [taller, perfil, ultimoPeriodo, vigente, catalogo] = await Promise.all([
-      this.prisma.taller.findUniqueOrThrow({
-        where: { id: tallerId },
-        select: {
-          plan: true,
-          planSiguiente: true,
-          pruebaHasta: true,
-          precioMensualEspecialCop: true,
-          gratisHasta: true,
-          exentoCobro: true,
-        },
-      }),
-      this.prisma.perfilCobro.findUnique({
-        where: { tallerId },
-        select: { renovacionAuto: true, marca: true, ultimosCuatro: true },
-      }),
-      this.prisma.periodoPagado.findFirst({
-        where: { tallerId },
-        orderBy: { fin: 'desc' },
-        select: { inicio: true, fin: true },
-      }),
-      this.prisma.periodoPagado.findFirst({
-        where: { tallerId, inicio: { lte: ahora }, fin: { gt: ahora } },
-        orderBy: { fin: 'desc' },
-        select: { condiciones: true },
-      }),
-      leerCatalogo(this.prisma),
-    ]);
-    const enUso = condicionesEnUso(taller, vigente, catalogo);
-    const siguiente = await terminosDelSiguienteCobro(this.prisma, taller);
-    const coberturaHasta = [taller.pruebaHasta, ultimoPeriodo?.fin]
-      .filter((fecha): fecha is Date => fecha !== null && fecha !== undefined)
-      .reduce<Date | null>((maximo, fecha) => (!maximo || fecha > maximo ? fecha : maximo), null);
-    const periodoSiguiente = siguientePeriodo(coberturaHasta, ahora);
-    return {
-      proveedor: this.env.PAYMENTS_PROVIDER,
-      llavePublica: this.env.PAYMENTS_PROVIDER === 'pagosim' ? this.env.PAGOSIM_PUBLIC_KEY! : null,
-      prueba: this.env.PAGOSIM_TEST ?? this.env.NODE_ENV !== 'production',
-      plan: siguiente.plan,
-      planNombre: siguiente.condiciones.nombre,
-      planActual: enUso.plan,
-      planActualNombre: enUso.nombre,
-      valorCop: siguiente.valorCop,
-      exentoCobro: tieneGratuidad(taller, ahora),
-      gratisHasta: taller.gratisHasta,
-      renovacionAuto: perfil?.renovacionAuto ?? false,
-      tienePerfil: Boolean(perfil),
-      tarjeta: perfil ? { marca: perfil.marca, ultimosCuatro: perfil.ultimosCuatro } : null,
-      pruebaHasta: taller.pruebaHasta,
-      coberturaHasta,
-      periodoPagadoDesde: ultimoPeriodo?.inicio ?? null,
-      periodoPagadoHasta: ultimoPeriodo?.fin ?? null,
-      periodoInicioSiguiente: periodoSiguiente.inicio,
-      periodoFinSiguiente: periodoSiguiente.fin,
-      proximaFechaCobro:
-        perfil?.renovacionAuto && ultimoPeriodo && !taller.exentoCobro
-          ? new Date(
-              Math.max(
-                fechaDeRenovacion(ultimoPeriodo.fin).getTime(),
-                taller.pruebaHasta?.getTime() ?? 0,
-                taller.gratisHasta?.getTime() ?? 0,
-              ),
-            )
-          : null,
-      proximoCobroSiPagaHoy: fechaDeRenovacion(periodoSiguiente.fin),
-    };
+  configuracion(tallerId: string) {
+    const { prisma, env, pruebaEsperada } = this;
+    return configuracionDe({ prisma, env, pruebaEsperada, ahora: this.reloj.ahora() }, tallerId);
   }
 
-  async historial(tallerId: string, cursor?: string) {
-    if (cursor) {
-      const perteneceAlTaller = await this.prisma.cobro.findFirst({
-        where: { id: cursor, tallerId },
-        select: { id: true },
-      });
-      if (!perteneceAlTaller)
-        throw new BadRequestException('El cursor no pertenece a este taller.');
-    }
-
-    const resultados = await this.prisma.cobro.findMany({
-      where: { tallerId },
-      orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      take: 21,
-      select: {
-        id: true,
-        bill: true,
-        estado: true,
-        plan: true,
-        valorCop: true,
-        condiciones: true,
-        creadoEn: true,
-        periodo: { select: { inicio: true, fin: true } },
-      },
-    });
-    const hayMas = resultados.length > 20;
-    const pagina = resultados.slice(0, 20);
-    const catalogo = await leerCatalogo(this.prisma);
-    return {
-      cobros: pagina.map(({ id: _id, condiciones, ...cobro }) => {
-        // Asignar un plan "desde ahora" cambia los límites del cobro en curso, no lo que se cobró.
-        const cobrado = leerCondiciones(condiciones);
-        return {
-          ...cobro,
-          planNombre:
-            (cobrado?.plan === cobro.plan ? cobrado.nombre : null) ??
-            catalogo.find(({ plan }) => plan === cobro.plan)?.nombre ??
-            cobro.plan,
-        };
-      }),
-      siguienteCursor: hayMas ? (pagina.at(-1)?.id ?? null) : null,
-    };
+  historial(tallerId: string, cursor?: string) {
+    return historialDe(this.prisma, tallerId, cursor);
   }
 
   async cancelarRenovacion(tallerId: string): Promise<void> {
@@ -168,7 +75,7 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
   }
 
   async estado(tallerId: string, bill: string) {
-    let cobro = await this.prisma.cobro.findFirst({
+    const cobro = await this.prisma.cobro.findFirst({
       where: { tallerId, bill },
       select: {
         id: true,
@@ -185,134 +92,133 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
     });
     if (!cobro) throw new NotFoundException('No se encontró ese cobro.');
 
-    if (
-      cobro.estado === 'PENDIENTE' &&
-      cobro.refPagoSim &&
-      this.env.PAYMENTS_PROVIDER === 'pagosim'
-    ) {
-      const resultado = await this.pasarela.consultar(cobro.refPagoSim);
-      const modoPruebaEsperado = this.env.PAGOSIM_TEST ?? this.env.NODE_ENV !== 'production';
-      const verificado =
-        resultado.bill === cobro.bill &&
-        Number(resultado.monto) === cobro.valorCop &&
-        resultado.moneda === 'COP' &&
-        resultado.refPagoSim === cobro.refPagoSim &&
-        Boolean(resultado.transaccionId) &&
-        (!cobro.transaccionId || resultado.transaccionId === cobro.transaccionId) &&
-        resultado.prueba === modoPruebaEsperado;
-      const terminal =
-        resultado.estado === 'APROBADO' ||
-        resultado.estado === 'RECHAZADO' ||
-        resultado.estado === 'FALLIDO';
-
-      if (verificado && terminal) {
-        const estadoActual = await this.resolverCobro(
-          cobro.id,
-          tallerId,
-          {
-            razon: resultado.razon ?? null,
-            estado: resultado.estado,
-            refPagoSim: resultado.refPagoSim,
-            transaccionId: resultado.transaccionId,
-          },
-          this.reloj.ahora(),
-        );
-        cobro = {
-          ...cobro,
-          estado: estadoActual,
-          transaccionId: resultado.transaccionId,
-        };
-      }
-    }
-
-    return cobro;
+    return { ...cobro, estado: await this.conciliar(cobro) };
   }
 
-  async confirmarPagoSim(confirmacion: ConfirmacionPagoSim): Promise<void> {
-    if (this.env.PAYMENTS_PROVIDER !== 'pagosim') {
-      throw new NotFoundException('No hay confirmaciones PagoSim habilitadas.');
-    }
-    const custId = this.env.PAGOSIM_P_CUST_ID_CLIENTE;
-    const pKey = this.env.PAGOSIM_P_KEY;
-    if (confirmacion.prueba !== this.env.PAGOSIM_TEST) {
-      throw new BadRequestException('El modo de prueba de la confirmación no coincide.');
-    }
-    if (
-      !custId ||
-      !pKey ||
-      !validarFirmaPagoSim(
-        custId,
-        pKey,
-        {
-          x_ref_pagosim: confirmacion.refPagoSim,
-          x_transaction_id: confirmacion.transaccionId,
-          x_amount: confirmacion.monto,
-          x_currency_code: confirmacion.moneda,
-        },
-        confirmacion.firma,
-      )
-    ) {
-      throw new BadRequestException('La firma de la confirmación PagoSim no es válida.');
-    }
-
-    const cobro = await this.prisma.cobro.findUnique({
-      where: { bill: confirmacion.bill },
+  async conciliarPendientes(): Promise<void> {
+    if (this.env.PAYMENTS_PROVIDER !== 'pagosim') return;
+    const pendientes = await this.prisma.cobro.findMany({
+      where: { estado: 'PENDIENTE', refPagoSim: { not: null } },
+      orderBy: { revisarDesde: { sort: 'asc', nulls: 'first' } },
+      take: MAXIMO_POR_REVISION,
       select: {
         id: true,
         tallerId: true,
-        periodoInicio: true,
-        periodoFin: true,
-        plan: true,
-        valorCop: true,
+        bill: true,
         estado: true,
+        valorCop: true,
         refPagoSim: true,
-        transaccionId: true,
       },
     });
-    if (!cobro) throw new NotFoundException('No existe el cobro de esa factura.');
-    if (Number(confirmacion.monto) !== cobro.valorCop || confirmacion.moneda !== 'COP') {
-      throw new BadRequestException('El monto o la moneda de la confirmación no coincide.');
+    for (const cobro of pendientes) {
+      try {
+        // Pasa al final de la fila: uno que no se resuelve no deja sin turno a los demás.
+        await this.prisma.cobro.updateMany({
+          where: { id: cobro.id, estado: 'PENDIENTE' },
+          data: { revisarDesde: this.reloj.ahora() },
+        });
+        await this.conciliar(cobro);
+      } catch (error) {
+        this.logger.error(
+          `Revisión del pago ${cobro.bill}: ${error instanceof Error ? error.stack : String(error)}`,
+        );
+      }
     }
-    if (
-      (cobro.refPagoSim && cobro.refPagoSim !== confirmacion.refPagoSim) ||
-      (cobro.transaccionId && cobro.transaccionId !== confirmacion.transaccionId)
-    ) {
-      throw new ConflictException('La factura ya está asociada a otra transacción.');
-    }
+  }
 
-    const resultado = await this.pasarela.consultar(confirmacion.refPagoSim);
-    if (resultado.estado === 'DESCONOCIDO') {
-      throw new ServiceUnavailableException('PagoSim aún no permite verificar la transacción.');
-    }
-    const pruebaEsperada = this.env.PAGOSIM_TEST;
-    if (
-      resultado.bill !== confirmacion.bill ||
-      Number(resultado.monto) !== cobro.valorCop ||
-      resultado.moneda !== 'COP' ||
-      resultado.refPagoSim !== confirmacion.refPagoSim ||
-      resultado.transaccionId !== confirmacion.transaccionId ||
-      resultado.prueba !== pruebaEsperada
-    ) {
-      throw new BadRequestException('Los datos consultados a PagoSim no coinciden con el cobro.');
-    }
+  private get pruebaEsperada(): boolean {
+    return this.env.PAGOSIM_TEST ?? this.env.NODE_ENV !== 'production';
+  }
 
-    const ahora = this.reloj.ahora();
-    const estado = resultado.estado;
-    const terminal =
-      estado === 'APROBADO' || estado === 'RECHAZADO' || estado === 'FALLIDO'
-        ? estado
-        : 'PENDIENTE';
-    await this.resolverCobro(
+  /** Consulta en PagoSim un cobro pendiente y aplica el resultado definitivo, si ya lo hay. */
+  private async conciliar(cobro: CobroPorConciliar): Promise<EstadoPagoSuscripcion> {
+    if (
+      cobro.estado !== 'PENDIENTE' ||
+      !cobro.refPagoSim ||
+      this.env.PAYMENTS_PROVIDER !== 'pagosim'
+    ) {
+      return cobro.estado;
+    }
+    const resultado = sinPagoDePrueba(
+      await this.pasarela.consultar(cobro.refPagoSim),
+      this.pruebaEsperada,
+    );
+    // El número de transacción no se compara: PagoSim lo cambia al resolver un pago retenido.
+    const verificado =
+      resultado.bill === cobro.bill &&
+      Number(resultado.monto) === cobro.valorCop &&
+      resultado.moneda === 'COP' &&
+      resultado.refPagoSim === cobro.refPagoSim &&
+      Boolean(resultado.transaccionId) &&
+      modoCoincide(resultado, this.pruebaEsperada);
+    const { estado } = resultado;
+    if (!verificado || estado === 'PENDIENTE' || estado === 'DESCONOCIDO') return cobro.estado;
+    return resolverCobro(
+      this.prisma,
       cobro.id,
       cobro.tallerId,
       {
         razon: resultado.razon ?? null,
-        estado: terminal,
-        refPagoSim: confirmacion.refPagoSim,
-        transaccionId: confirmacion.transaccionId,
+        estado,
+        refPagoSim: resultado.refPagoSim,
+        transaccionId: resultado.transaccionId,
+        tardia: true,
       },
-      ahora,
+      this.reloj.ahora(),
     );
+  }
+
+  async confirmarPagoSim(confirmacion: ConfirmacionPagoSim): Promise<void> {
+    const { bill } = confirmacion;
+    try {
+      const { prisma, env, pasarela, reloj } = this;
+      await verificarYAplicar({ prisma, env, pasarela, reloj }, confirmacion);
+    } catch (error) {
+      registrarCobro('confirmacion-rechazada', {
+        bill,
+        motivo: error instanceof HttpException ? error.message : 'Error interno',
+      });
+      throw error;
+    }
+  }
+
+  async preparar(tallerId: string): Promise<void> {
+    try {
+      await this.pasarela.preparar();
+    } catch (error) {
+      if (!(error instanceof ErrorPasarela)) throw error;
+      const { slug } = await this.prisma.taller.findUniqueOrThrow({
+        where: { id: tallerId },
+        select: { slug: true },
+      });
+      registrarCobro('sin-conexion', { bill: 'sin factura', taller: slug, motivo: error.message });
+      throw new ServiceUnavailableException(
+        'No hay conexión con PagoSim en este momento. Intenta en unos minutos.',
+      );
+    }
+  }
+
+  /**
+   * Cada pago registra su tarjeta en PagoSim, que reutiliza el cliente si el correo ya existe.
+   * El cobro lleva su propio token y no depende de la tarjeta predeterminada de ese cliente.
+   */
+  private async registrarTarjeta(taller: string, entrada: EntradaCheckout) {
+    try {
+      return await this.pasarela.crearCliente({
+        tokenTarjeta: entrada.tokenTarjeta,
+        nombre: entrada.nombre,
+        apellido: entrada.apellido,
+        email: entrada.email,
+        contacto: entrada.contacto,
+      });
+    } catch (error) {
+      if (!(error instanceof ErrorPasarela)) throw error;
+      const motivo = [error.message, error.razon].filter(Boolean).join(': ');
+      registrarCobro('tarjeta-no-registrada', { bill: 'sin factura', taller, motivo });
+      throw new ConflictException(
+        'PagoSim no pudo registrar la tarjeta. No se hizo ningún cobro. No repitas el pago enseguida.',
+      );
+    }
   }
 
   async ejecutar(entrada: EntradaCheckout) {
@@ -331,25 +237,15 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
     });
     if (tieneGratuidad(taller, ahora))
       throw new ConflictException('Este taller está exento de cobro.');
+    await this.conciliarPendiente(taller.id);
 
-    const perfilActual = await this.prisma.perfilCobro.findUnique({
-      where: { tallerId: taller.id },
-    });
-    const cliente = perfilActual
-      ? {
-          clienteId: perfilActual.pagosimClienteId,
-          tarjeta: await this.pasarela.agregarTarjeta(
-            perfilActual.pagosimClienteId,
-            entrada.tokenTarjeta,
-          ),
-        }
-      : await this.pasarela.crearCliente({
-          tokenTarjeta: entrada.tokenTarjeta,
-          nombre: `${entrada.nombre} ${entrada.apellido}`.trim(),
-          email: entrada.email,
-        });
-    const tarjeta = 'tarjeta' in cliente ? cliente.tarjeta : cliente;
-    const clienteId = cliente.clienteId;
+    // Antes de tocar la tarjeta. Se repite con el taller bloqueado, al crear el cobro.
+    await periodoPorPagar(this.prisma, entrada, taller.pruebaHasta, ahora);
+    const { clienteId, ...enPasarela } = await this.registrarTarjeta(taller.slug, entrada);
+    const tarjeta = {
+      marca: enPasarela.marca ?? entrada.tarjeta?.marca ?? null,
+      ultimosCuatro: enPasarela.ultimosCuatro ?? entrada.tarjeta?.ultimosCuatro ?? null,
+    };
     const bill = `TLB-${taller.id.slice(0, 8)}-${randomUUID()}`;
     const cobroId = randomUUID();
 
@@ -369,26 +265,9 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
       if (tieneGratuidad(condiciones, ahora)) {
         throw new ConflictException('Este taller está exento de cobro.');
       }
-      const ultimoPeriodo = await tx.periodoPagado.findFirst({
-        where: { tallerId: taller.id },
-        orderBy: { fin: 'desc' },
-        select: { fin: true },
-      });
-      const cobertura = [ultimoPeriodo?.fin, condiciones.pruebaHasta]
-        .filter((fecha): fecha is Date => fecha !== null && fecha !== undefined)
-        .reduce<Date | null>((maximo, fecha) => (!maximo || fecha > maximo ? fecha : maximo), null);
-      const periodo = siguientePeriodo(cobertura, ahora);
+      const periodo = await periodoPorPagar(tx, entrada, condiciones.pruebaHasta, ahora);
       const terminos = await terminosDelSiguienteCobro(tx, condiciones);
       const { plan, valorCop } = terminos;
-      const enCurso = await tx.cobro.findFirst({
-        where: {
-          tallerId: taller.id,
-          periodoInicio: periodo.inicio,
-          estado: { in: ['PENDIENTE', 'APROBADO'] },
-        },
-        select: { id: true },
-      });
-      if (enCurso) throw new ConflictException('Ya existe un cobro para este periodo.');
       const intento =
         (await tx.cobro.count({ where: { tallerId: taller.id, periodoInicio: periodo.inicio } })) +
         1;
@@ -400,23 +279,28 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
           tokenCifrado: this.cifrador.cifrar(entrada.tokenTarjeta),
           marca: tarjeta.marca,
           ultimosCuatro: tarjeta.ultimosCuatro,
+          tarjetaVence: entrada.tarjeta?.vence ?? null,
           nombre: entrada.nombre,
           apellido: entrada.apellido,
           email: entrada.email,
           tipoDocumento: entrada.tipoDocumento,
           documentoCifrado: this.cifrador.cifrar(entrada.documento),
           ipCifrada: this.cifrador.cifrar(entrada.ip),
+          contactoCifrado: this.cifrador.cifrar(JSON.stringify(entrada.contacto)),
         },
         update: {
+          pagosimClienteId: clienteId,
           tokenCifrado: this.cifrador.cifrar(entrada.tokenTarjeta),
           marca: tarjeta.marca,
           ultimosCuatro: tarjeta.ultimosCuatro,
+          tarjetaVence: entrada.tarjeta?.vence ?? null,
           nombre: entrada.nombre,
           apellido: entrada.apellido,
           email: entrada.email,
           tipoDocumento: entrada.tipoDocumento,
           documentoCifrado: this.cifrador.cifrar(entrada.documento),
           ipCifrada: this.cifrador.cifrar(entrada.ip),
+          contactoCifrado: this.cifrador.cifrar(JSON.stringify(entrada.contacto)),
           estado: 'ACTIVO',
           renovacionAuto: true,
         },
@@ -428,6 +312,7 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
           periodoInicio: periodo.inicio,
           periodoFin: periodo.fin,
           plan,
+          creadoEn: ahora,
           valorCop,
           condiciones: terminos.condiciones,
           intento,
@@ -437,6 +322,7 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
       return { periodo, plan, valorCop };
     });
 
+    registrarCobro('iniciado', { bill, taller: taller.slug, valorCop });
     let resultado;
     try {
       resultado = await this.pasarela.cobrar({
@@ -444,7 +330,7 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
         clienteId,
         valorCop,
         bill,
-        descripcion: `Suscripción TallerLab ${plan}`,
+        descripcion: `Suscripción TallerLab ${plan}, taller ${taller.slug}`,
         ip: entrada.ip,
         tallerId: taller.id,
         cobroId,
@@ -454,6 +340,7 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
         email: entrada.email,
         tipoDocumento: entrada.tipoDocumento,
         documento: entrada.documento,
+        contacto: entrada.contacto,
       });
     } catch {
       resultado = {
@@ -474,73 +361,62 @@ export class CheckoutSuscripcion implements ServicioCheckoutSuscripcion {
       resultado.moneda === 'COP' &&
       resultado.prueba ===
         (this.env.PAYMENTS_PROVIDER === 'pagosim' ? this.env.PAGOSIM_TEST : true);
+    registrarCobro('respuesta-pasarela', {
+      bill,
+      taller: taller.slug,
+      estado: resultado.estado,
+      refPagoSim: resultado.refPagoSim,
+      prueba: resultado.prueba,
+      verificado,
+    });
+    const { estado: leido, razon } =
+      this.env.PAYMENTS_PROVIDER === 'pagosim'
+        ? sinPagoDePrueba(resultado, this.pruebaEsperada)
+        : resultado;
     const estado =
-      resultado.estado === 'APROBADO' && !verificado
+      leido === 'APROBADO' && !verificado
         ? 'PENDIENTE'
-        : resultado.estado === 'APROBADO'
+        : leido === 'APROBADO'
           ? 'APROBADO'
-          : resultado.estado === 'RECHAZADO'
+          : leido === 'RECHAZADO'
             ? 'RECHAZADO'
-            : resultado.estado === 'FALLIDO'
+            : leido === 'FALLIDO'
               ? 'FALLIDO'
               : 'PENDIENTE';
-    const estadoActual = await this.resolverCobro(
+    const estadoActual = await resolverCobro(
+      this.prisma,
       cobroId,
       taller.id,
       {
         estado,
-        razon: resultado.razon ?? null,
+        razon: razon ?? null,
         refPagoSim: resultado.refPagoSim,
         transaccionId: resultado.transaccionId,
+        tardia: false,
       },
       ahora,
     );
     if (estadoActual === 'PENDIENTE') {
       return { estado: 'PENDIENTE' as const, bill, plan, valorCop, tarjeta };
     }
+    if (razon === MOTIVO_MODO_PRUEBAS)
+      throw new ConflictException(
+        'PagoSim procesó el pago en modo pruebas. No hubo cobro y la cuenta no se activó.',
+      );
     if (estadoActual !== 'APROBADO')
-      throw new ConflictException('PagoSim rechazó el pago. Revisa la tarjeta e intenta de nuevo.');
+      throw new ConflictException(
+        'PagoSim rechazó el pago. No lo repitas enseguida: varios intentos seguidos parecen sospechosos.',
+      );
     return { estado: 'APROBADO' as const, bill, plan, valorCop, periodoFin: periodo.fin, tarjeta };
   }
 
-  private async resolverCobro(
-    cobroId: string,
-    tallerId: string,
-    resolucion: {
-      readonly razon: string | null;
-      readonly estado: EstadoPagoSuscripcion;
-      readonly refPagoSim: string | null;
-      readonly transaccionId: string | null;
-    },
-    ahora: Date,
-  ): Promise<EstadoPagoSuscripcion> {
-    return this.prisma.$transaction(async (tx) => {
-      const actualizado = await tx.cobro.updateMany({
-        where: { id: cobroId, estado: 'PENDIENTE' },
-        data: {
-          razon: resolucion.razon,
-          estado: resolucion.estado,
-          refPagoSim: resolucion.refPagoSim,
-          transaccionId: resolucion.transaccionId,
-          revisarDesde: resolucion.estado === 'PENDIENTE' ? ahora : null,
-          aplicadoEn: resolucion.estado === 'APROBADO' ? ahora : null,
-        },
-      });
-      if (actualizado.count === 1 && resolucion.estado === 'APROBADO') {
-        await aplicarPago(tx, tallerId, cobroId);
-      }
-      const actual = await tx.cobro.findUniqueOrThrow({
-        where: { id: cobroId },
-        select: { estado: true, refPagoSim: true, transaccionId: true },
-      });
-      if (
-        actualizado.count === 0 &&
-        (actual.refPagoSim !== resolucion.refPagoSim ||
-          actual.transaccionId !== resolucion.transaccionId)
-      ) {
-        throw new ConflictException('La factura ya fue resuelta por otra transacción.');
-      }
-      return actual.estado;
+  /** Un pago anterior sin resolver se consulta en PagoSim antes de aceptar otro. */
+  private async conciliarPendiente(tallerId: string): Promise<void> {
+    const pendiente = await this.prisma.cobro.findFirst({
+      where: { tallerId, estado: 'PENDIENTE', refPagoSim: { not: null } },
+      orderBy: { creadoEn: 'desc' },
+      select: { bill: true },
     });
+    if (pendiente) await this.estado(tallerId, pendiente.bill);
   }
 }

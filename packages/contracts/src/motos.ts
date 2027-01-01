@@ -96,3 +96,11 @@ export const modeloMoto = z.object({
   cilindraje: z.number().int().nullable(),
 });
 export type ModeloMoto = z.infer<typeof modeloMoto>;
+
+export const modeloSugerido = modeloMoto.extend({
+  /** Un mismo modelo se vende con varios motores: `cilindraje` es el más común. */
+  otrosCilindrajes: z.array(z.number().int()),
+  /** Cuántos hay en los datos abiertos: los más comunes se sugieren primero. */
+  frecuencia: z.number().int(),
+});
+export type ModeloSugerido = z.infer<typeof modeloSugerido>;

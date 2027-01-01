@@ -133,6 +133,18 @@ export function ReciboTirilla({ recibo }: { readonly recibo: ReciboOrden }) {
           </>
         )}
 
+        {recibo.regresos.length > 0 && (
+          <>
+            <Separador />
+            <p className="font-bold">Cuándo volver</p>
+            <ul className="flex flex-col gap-1">
+              {recibo.regresos.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </>
+        )}
+
         <Separador />
         <p className="text-center">Este recibo no es factura electrónica.</p>
       </article>

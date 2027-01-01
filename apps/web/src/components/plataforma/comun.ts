@@ -18,7 +18,7 @@ export const FUNCIONES: Record<Funcion, string> = {
   DOMINIO_PROPIO: 'Dominio propio',
 };
 
-export const CLASE_SELECT = 'h-9 rounded-md border bg-background px-2';
+export const CLASE_SELECT = 'h-8 rounded-lg border border-input bg-background px-2';
 
 export const FECHA = (fecha: string | null) => (fecha ? fechaYHora(fecha) : 'Sin fecha');
 

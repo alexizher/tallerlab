@@ -15,6 +15,7 @@ import {
   type HasherContrasena,
   REFRESH_TOKEN_REPOSITORIO,
   type RefreshTokenRepositorio,
+  type UsuarioIdentidad,
   REGISTRO_AUDITORIA,
   type RegistroAuditoria,
   RELOJ,
@@ -57,19 +58,39 @@ export class EnviarEnlaceClave {
 
     const token = this.secretos.nuevoRefreshToken();
     const enlace = await this.direcciones.definirClave(token);
+    await this.enviar(usuario, token, enlace, await this.taller.nombreTaller());
+    return Result.ok(undefined);
+  }
+
+  /** El enlace de quien administra la plataforma: abre en el dominio raíz, sin taller. */
+  async paraPanel(usuarioId: string): Promise<Result<void, 'NO_EXISTE' | 'INACTIVO'>> {
+    const usuario = await this.usuarios.buscarPorId(usuarioId);
+    if (!usuario?.superadmin) return Result.fail('NO_EXISTE');
+    if (!usuario.activo) return Result.fail('INACTIVO');
+    const token = this.secretos.nuevoRefreshToken();
+    const enlace = this.direcciones.definirClavePanel(token);
+    await this.enviar(usuario, token, enlace, 'el panel de TallerLab');
+    return Result.ok(undefined);
+  }
+
+  private async enviar(
+    usuario: UsuarioIdentidad,
+    token: string,
+    enlace: string,
+    destino: string,
+  ): Promise<void> {
+    if (!usuario.email) return;
     await this.enlaces.reemplazar({
       usuarioId: usuario.id,
       hash: this.secretos.hashRefreshToken(token),
       expiraEn: expiracionEnlaceDesde(this.reloj.ahora()),
     });
     const saludo = usuario.nombre ? `Hola, ${usuario.nombre}.` : 'Hola.';
-    const nombre = await this.taller.nombreTaller();
     await this.correo.enviar({
       para: usuario.email,
-      asunto: `Pon tu contraseña de ${nombre}`,
-      texto: `${saludo}\n\nEntra a este enlace para poner tu contraseña de ${nombre}:\n\n${enlace}\n\nEl enlace sirve una sola vez y vence en 3 días. Si no lo esperabas, ignora este correo.`,
+      asunto: `Pon tu contraseña de ${destino}`,
+      texto: `${saludo}\n\nEntra a este enlace para poner tu contraseña de ${destino}:\n\n${enlace}\n\nEl enlace sirve una sola vez y vence en 3 días. Si no lo esperabas, ignora este correo.`,
     });
-    return Result.ok(undefined);
   }
 
   /** "Olvidé mi contraseña": no dice si el correo existe, para no revelar quién es del taller. */
@@ -98,7 +119,8 @@ export class DefinirClave {
   async ejecutar(entrada: {
     token: string;
     password: string;
-    tallerId: string;
+    /** Null desde el panel de plataforma: solo vale para sus cuentas. */
+    tallerId: string | null;
     ip?: string;
   }): Promise<Result<void, ErrorDefinirClave>> {
     const enlace = await this.enlaces.buscarPorHash(this.secretos.hashRefreshToken(entrada.token));
@@ -110,8 +132,8 @@ export class DefinirClave {
 
     const usuario = await this.usuarios.buscarPorId(enlace.usuarioId);
     if (!usuario?.activo) return Result.fail('ENLACE_INVALIDO');
-    const vinculo = await this.usuarios.vinculoEnTaller(usuario.id, entrada.tallerId);
-    if (!vinculo?.superadmin && !vinculo?.membresiaActiva) return Result.fail('ENLACE_INVALIDO');
+    if (!usuario.superadmin && !(await this.esPersonal(usuario.id, entrada.tallerId)))
+      return Result.fail('ENLACE_INVALIDO');
     // Dos envíos a la vez con el mismo enlace: solo uno gana.
     if (!(await this.enlaces.marcarUsado(enlace.id, ahora))) return Result.fail('ENLACE_USADO');
 
@@ -126,5 +148,10 @@ export class DefinirClave {
       ...(entrada.ip ? { ip: entrada.ip } : {}),
     });
     return Result.ok(undefined);
+  }
+
+  private async esPersonal(usuarioId: string, tallerId: string | null): Promise<boolean> {
+    if (!tallerId) return false;
+    return Boolean((await this.usuarios.vinculoEnTaller(usuarioId, tallerId))?.membresiaActiva);
   }
 }

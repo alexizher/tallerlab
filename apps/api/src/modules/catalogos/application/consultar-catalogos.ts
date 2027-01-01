@@ -5,17 +5,21 @@ import {
   type FichaResumen,
   type FichaTecnica,
   idFicha,
+  type PiezaDeModelos,
+  type PiezaPorCodigo,
+  type PiezasDeFicha,
   type SistemaCatalogo,
   tipoDeVehiculo,
 } from '@tallerlab/contracts';
 import { Result } from '../../../shared/domain/index.js';
-import { fichasParaMoto } from '../domain/fichas.js';
+import { piezasDeFicha, piezasDeModelos, planDeFicha } from '../domain/piezas-de-ficha.js';
+import { fichaSegura, fichasParaVehiculo } from '../domain/fichas.js';
 import { conKitDelTaller } from '../domain/kit-arrastre.js';
 import { parecidoModelo } from '../domain/lector-catalogo.js';
 import { FICHAS } from '../fichas/index.js';
 import { CATALOGOS_REPOSITORIO, type CatalogosRepositorio } from '../domain/puertos.js';
 
-/** Las fichas y los catálogos son de motos: un Nativa o un Lumbre de cuatro ruedas no los usa. */
+/** Los catálogos de partes son de motos: un Nativa o un Lumbre de cuatro ruedas no los usa. */
 const esCarro = (placa: string): boolean => tipoDeVehiculo(placa) === 'CARRO';
 
 /** Sugiere piezas al cotizar: catálogos de la marca de la moto y sus piezas por sistema. */
@@ -36,13 +40,19 @@ export class ConsultarCatalogos {
     );
   }
 
+  piezaPorCodigo(codigo: string): Promise<PiezaPorCodigo | null> {
+    return this.repo.piezaPorCodigo(codigo);
+  }
+
   /** La lista para buscar un modelo sin tener la moto en el taller. */
   fichas(): FichaResumen[] {
     return FICHAS.map((f) => ({
       id: idFicha(f),
+      tipo: f.tipo,
       marca: f.marca,
       modelo: f.modelo,
       variantes: f.variantes,
+      conPlan: planDeFicha(f).length > 0,
     }));
   }
 
@@ -51,13 +61,14 @@ export class ConsultarCatalogos {
     return ficha ? (await this.conKits([ficha]))[0]! : null;
   }
 
-  /** El taller completa o corrige el kit de arrastre de un modelo. */
+  /** El taller completa o corrige el kit de arrastre de una moto. Un carro no lo lleva. */
   async guardarKit(
     id: string,
     kit: CambiarKitArrastre,
     usuarioId: string,
   ): Promise<Result<FichaTecnica, 'NO_EXISTE'>> {
-    if (!FICHAS.some((f) => idFicha(f) === id)) return Result.fail('NO_EXISTE');
+    if (!FICHAS.some((f) => f.tipo === 'MOTO' && idFicha(f) === id))
+      return Result.fail('NO_EXISTE');
     await this.repo.guardarKit(id, kit, usuarioId);
     return Result.ok((await this.ficha(id))!);
   }
@@ -67,12 +78,38 @@ export class ConsultarCatalogos {
     return fichas.map((f) => conKitDelTaller(f, delTaller.get(idFicha(f)) ?? null));
   }
 
-  /** Las fichas del modelo de la moto, la más precisa primero. */
+  /** Las fichas del vehículo, la más precisa primero. */
   async fichasDeMoto(motoId: string): Promise<Result<FichaTecnica[], 'MOTO_NO_EXISTE'>> {
     const moto = await this.repo.moto(motoId);
     if (!moto) return Result.fail('MOTO_NO_EXISTE');
-    if (esCarro(moto.placa)) return Result.ok([]);
-    return Result.ok(await this.conKits(fichasParaMoto(FICHAS, moto.marca, moto.modelo)));
+    return Result.ok(await this.conKits(fichasParaVehiculo(FICHAS, moto)));
+  }
+
+  /** Piezas y trabajos de la ficha más precisa, listos para cotizar. null si no hay ficha. */
+  async piezasDeMoto(motoId: string): Promise<Result<PiezasDeFicha | null, 'MOTO_NO_EXISTE'>> {
+    const moto = await this.repo.moto(motoId);
+    if (!moto) return Result.fail('MOTO_NO_EXISTE');
+    const ficha = fichaSegura(FICHAS, moto);
+    return Result.ok(ficha ? piezasDeFicha((await this.conKits([ficha]))[0]!) : null);
+  }
+
+  /** Piezas y plan de un modelo escogido de la lista, sin tener el vehículo. */
+  async piezasDeModelo(id: string): Promise<PiezasDeFicha | null> {
+    const ficha = await this.ficha(id);
+    return ficha ? piezasDeFicha(ficha) : null;
+  }
+
+  /** Lo que usan los modelos que atiende el taller y todavía no está en su inventario. */
+  async piezasDelTaller(): Promise<PiezaDeModelos[]> {
+    const [modelos, nombres] = await Promise.all([
+      this.repo.modelosDelTaller(),
+      this.repo.nombresDeInventario(),
+    ]);
+    const fichas = modelos.flatMap((m) => fichaSegura(FICHAS, m) ?? []);
+    const enInventario = new Set(nombres.map((n) => n.trim().toLowerCase()));
+    return piezasDeModelos(await this.conKits([...new Set(fichas)])).filter(
+      (p) => !enInventario.has(p.nombre.toLowerCase()),
+    );
   }
 
   async porSistema(catalogoId: string): Promise<Result<SistemaCatalogo[], 'NO_EXISTE'>> {

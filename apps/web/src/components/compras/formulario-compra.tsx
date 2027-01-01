@@ -12,6 +12,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { Campo } from '@/components/configuracion/campo';
 import { Button } from '@/components/ui/button';
+import { EscanerCodigo } from '@/components/taller/escaner-codigo';
+import { conCodigo } from '@/lib/codigos';
 import { hoyColombia } from '@/lib/fechas';
 import { useSesion } from '@/lib/sesion';
 
@@ -21,6 +23,7 @@ interface Linea {
   readonly cantidad: string;
   readonly costo: string;
 }
+const MAX_LINEAS = 100;
 const vacia = (id: number): Linea => ({ id, repuestoId: '', cantidad: '1', costo: '' });
 
 export function FormularioCompra({
@@ -43,22 +46,51 @@ export function FormularioCompra({
   const [busqueda, setBusqueda] = useState('');
   const [encontrados, setEncontrados] = useState<RepuestoInventario[]>([]);
   const [buscando, setBuscando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
   const opciones = new Map([...repuestos, ...encontrados].map((r) => [r.id, r]));
 
   function editar(id: number, cambio: Partial<Omit<Linea, 'id'>>) {
     setLineas((lista) => lista.map((l) => (l.id === id ? { ...l, ...cambio } : l)));
   }
 
-  async function buscarRepuesto() {
+  /** Lo pone en la primera línea sin repuesto o en una nueva. La cantidad la escribe la persona. */
+  function ponerEnFactura(repuesto: RepuestoInventario) {
+    const puesta = lineas.findIndex((l) => l.repuestoId === repuesto.id);
+    if (puesta >= 0) {
+      setAviso(`${repuesto.nombre} ya está en la línea ${puesta + 1}. Revisa la cantidad.`);
+      return;
+    }
+    const libre = lineas.findIndex((l) => !l.repuestoId);
+    if (libre < 0 && lineas.length >= MAX_LINEAS) {
+      setError(`Una factura tiene hasta ${MAX_LINEAS} líneas.`);
+      return;
+    }
+    if (libre >= 0) editar(lineas[libre]!.id, { repuestoId: repuesto.id });
+    else {
+      const id = contador.current++;
+      setLineas((lista) => [...lista, { ...vacia(id), repuestoId: repuesto.id }]);
+    }
+    const linea = libre >= 0 ? libre : lineas.length;
+    setAviso(`${repuesto.nombre} quedó en la línea ${linea + 1}.`);
+  }
+
+  async function buscarRepuesto(texto: string) {
     setBuscando(true);
     setError(null);
+    setAviso(null);
     try {
-      const ruta = `/inventario/repuestos?q=${encodeURIComponent(busqueda.trim())}`;
+      const ruta = `/inventario/repuestos?q=${encodeURIComponent(texto.trim())}`;
       const resultados = await api(ruta, z.array(repuestoInventario));
       setEncontrados((actual) => [
         ...new Map([...actual, ...resultados].map((r) => [r.id, r])).values(),
       ]);
-      if (!resultados.length) setError('No hay repuestos que coincidan con la búsqueda.');
+      const exacto = conCodigo(resultados, texto);
+      if (exacto) {
+        ponerEnFactura(exacto);
+        setBusqueda('');
+      } else if (!resultados.length) {
+        setError(`No hay repuestos con "${texto.trim()}". Si es nuevo, créalo en Inventario.`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo buscar el repuesto.');
     } finally {
@@ -145,14 +177,14 @@ export function FormularioCompra({
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <Campo
-            etiqueta="Buscar repuesto por SKU o nombre"
+            etiqueta="Buscar repuesto por código o nombre"
             name="busquedaRepuesto"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                if (busqueda.trim() && !buscando) void buscarRepuesto();
+                if (busqueda.trim() && !buscando) void buscarRepuesto(busqueda);
               }
             }}
           />
@@ -160,11 +192,20 @@ export function FormularioCompra({
             type="button"
             variant="outline"
             disabled={buscando || !busqueda.trim()}
-            onClick={() => void buscarRepuesto()}
+            onClick={() => void buscarRepuesto(busqueda)}
           >
             Buscar repuesto
           </Button>
+          <EscanerCodigo
+            alLeer={(codigo) => void buscarRepuesto(codigo)}
+            etiqueta="Leer el código del repuesto"
+          />
         </div>
+        {aviso && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {aviso}
+          </p>
+        )}
         {lineas.map((l, indice) => (
           <div
             key={l.id}
@@ -225,7 +266,7 @@ export function FormularioCompra({
           <Button
             type="button"
             variant="outline"
-            disabled={lineas.length >= 100}
+            disabled={lineas.length >= MAX_LINEAS}
             onClick={() => {
               const id = contador.current++;
               setLineas((lista) => [...lista, vacia(id)]);

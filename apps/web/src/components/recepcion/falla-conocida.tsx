@@ -1,7 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { type FallaConocida, fallaConocida } from '@tallerlab/contracts';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { Atajos } from '@/components/propuestas/atajos';
+import { coincide, MAX_SUGERENCIAS } from '@/components/propuestas/sugerencias';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,23 +14,50 @@ import { useSesion } from '@/lib/sesion';
  * Tras el diagnóstico, el mecánico deja la falla como conocida del modelo.
  * Al recibir otra moto de la misma marca y modelo, recepción ve el aviso.
  */
-export function RegistrarFallaConocida({ ordenId }: { readonly ordenId: string }) {
+export function RegistrarFallaConocida({
+  ordenId,
+  motoId,
+}: {
+  readonly ordenId: string;
+  readonly motoId: string;
+}) {
   const { api } = useSesion();
   const [abierto, setAbierto] = useState(false);
+  const [descripcion, setDescripcion] = useState('');
+  const [solucion, setSolucion] = useState('');
+  const [vistas, setVistas] = useState<readonly FallaConocida[]>([]);
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
 
-  async function guardar(f: FormData) {
-    const solucion = String(f.get('solucion') ?? '').trim();
+  useEffect(() => {
+    if (!abierto) return;
+    let vigente = true;
+    // Es una ayuda: si la consulta falla, se escribe a mano.
+    api(`/fallas-conocidas?motoId=${motoId}`, z.array(fallaConocida)).then(
+      (fallas) => vigente && setVistas(fallas),
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [api, abierto, motoId]);
+
+  const parecidas = vistas
+    .filter((f) => f.descripcion !== descripcion && coincide(f.descripcion, descripcion))
+    .slice(0, MAX_SUGERENCIAS);
+
+  async function guardar() {
     try {
       await api('/fallas-conocidas', z.unknown(), {
         metodo: 'POST',
         cuerpo: {
           ordenId,
-          descripcion: String(f.get('descripcion') ?? '').trim(),
-          ...(solucion ? { solucion } : {}),
+          descripcion: descripcion.trim(),
+          ...(solucion.trim() ? { solucion: solucion.trim() } : {}),
         },
       });
       setAbierto(false);
+      setDescripcion('');
+      setSolucion('');
       setMensaje({ tipo: 'ok', texto: 'Quedó registrada para este modelo.' });
     } catch {
       setMensaje({
@@ -47,17 +77,33 @@ export function RegistrarFallaConocida({ ordenId }: { readonly ordenId: string }
             <Input
               id="falla-descripcion"
               name="descripcion"
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
               required
               minLength={5}
               maxLength={200}
               placeholder="Ej.: cadenilla de distribución floja"
             />
           </div>
+          {parecidas.length > 0 && (
+            <Atajos
+              titulo="Ya vistas en este modelo"
+              opciones={parecidas.map((f) => ({
+                nombre: f.descripcion,
+                alTocar: () => {
+                  setDescripcion(f.descripcion);
+                  setSolucion(f.solucion ?? '');
+                },
+              }))}
+            />
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="falla-solucion">Cómo se arregla (opcional)</Label>
             <Input
               id="falla-solucion"
               name="solucion"
+              value={solucion}
+              onChange={(e) => setSolucion(e.target.value)}
               maxLength={500}
               placeholder="Ej.: cambiar el tensor"
             />

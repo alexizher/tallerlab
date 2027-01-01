@@ -1,6 +1,6 @@
 # TallerLab
 
-Aplicación para talleres de motos: reservas, órdenes de trabajo, aprobación de repuestos, pagos,
+Aplicación para talleres de motos y carros: reservas, órdenes de trabajo, aprobación de repuestos, pagos,
 inventario y caja. Está preparada para la materia Pruebas de software: corre completa en un equipo,
 sin cuentas ni llaves de proveedores.
 
@@ -72,15 +72,19 @@ La [guía de pruebas](docs/PRUEBAS.md) explica cómo está armada cada suite y c
 
 ## Documentación
 
-| Documento                                             | Para qué sirve                                    |
-| ----------------------------------------------------- | ------------------------------------------------- |
-| [Reglas de negocio](docs/REGLAS-DE-NEGOCIO.md)        | Lo que el sistema debe hacer. Base de los casos   |
-| [Guía de pruebas](docs/PRUEBAS.md)                    | Suites, herramientas, ejemplos y cobertura        |
-| [Emuladores](docs/EMULADORES.md)                      | Leer correos, pagar, conversar con el bot, fallas |
-| [Rutas de la API](docs/API.md)                        | Método, ruta y rol requerido                      |
-| [Arquitectura](docs/ARQUITECTURA.md)                  | Capas, aislamiento entre talleres y suscripción   |
-| [Fichas técnicas](docs/FICHAS.md)                     | Catálogo ficticio de modelos                      |
-| [Entregas y seguimientos](docs/estudiantes/README.md) | Enunciados y plantillas del curso                 |
+| Documento                                             | Para qué sirve                                     |
+| ----------------------------------------------------- | -------------------------------------------------- |
+| [Índice de la documentación](docs/README.md)          | Orden de lectura, temas de la materia y estado     |
+| [Reglas de negocio](docs/REGLAS-DE-NEGOCIO.md)        | Lo que el sistema debe hacer. Base de los casos    |
+| [Historias de usuario](docs/historias/README.md)      | Qué hace cada persona, con criterios de aceptación |
+| [Flujos](docs/diagramas/flujos.md)                    | Estados de una orden, reserva, cotización y pago   |
+| [Modelo de datos](docs/diagramas/modelo-de-datos.md)  | Tablas y relaciones                                |
+| [Guía de pruebas](docs/PRUEBAS.md)                    | Suites, herramientas, ejemplos y cobertura         |
+| [Emuladores](docs/EMULADORES.md)                      | Leer correos, pagar, conversar con el bot, fallas  |
+| [Rutas de la API](docs/API.md)                        | Método, ruta y rol requerido                       |
+| [Arquitectura](docs/ARQUITECTURA.md)                  | Capas, aislamiento entre talleres y suscripción    |
+| [Fichas técnicas](docs/FICHAS.md)                     | Catálogo ficticio de modelos                       |
+| [Entregas y seguimientos](docs/estudiantes/README.md) | Enunciados y plantillas del curso                  |
 
 <!-- docente -->
 

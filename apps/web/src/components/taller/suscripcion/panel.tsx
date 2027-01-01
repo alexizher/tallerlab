@@ -1,13 +1,22 @@
 'use client';
 
+import { datosPagador, type DatosPagador, type TarjetaVisible } from '@tallerlab/contracts';
 import Script from 'next/script';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { asegurarSesionTokenizacionPagoSim } from '@/lib/pagosim';
+import {
+  anotarRechazo,
+  asegurarSesionTokenizacionPagoSim,
+  leerRechazoTarjeta,
+  minutosDeEspera,
+} from '@/lib/pagosim';
+import { registrarTarjetaRechazada } from '@/lib/registro';
 import { useSesion } from '@/lib/sesion';
+import { tarjetaVisibleDe } from '@/lib/tarjeta';
 import {
   checkoutSchema,
   configuracionSchema,
+  preparacionSchema,
   estadoCobroSchema,
   fechaLarga,
   pesos,
@@ -17,6 +26,7 @@ import {
 } from './esquemas';
 import { FormularioPago } from './formulario-pago';
 import { HistorialPagos } from './historial-pagos';
+import { nombreDeMarca } from './marca-franquicia';
 import { ResumenPlan } from './resumen-plan';
 
 declare global {
@@ -26,10 +36,7 @@ declare global {
       token: {
         create(
           form: HTMLFormElement,
-          callback: (
-            error: { data?: { description?: string } } | null,
-            token?: string | { id?: string },
-          ) => void,
+          callback: (error: unknown, token?: string | { id?: string }) => void,
         ): void;
       };
     };
@@ -49,17 +56,30 @@ function TarjetaGuardada({
     <div className="grid gap-2 rounded-lg border border-border bg-card p-4 text-sm md:p-5">
       {config.tarjeta && (
         <p>
-          Tarjeta guardada: {config.tarjeta.marca ?? 'Tarjeta'} terminada en{' '}
-          {config.tarjeta.ultimosCuatro ?? '••••'}.
+          Tarjeta guardada:{' '}
+          <strong>
+            {config.tarjeta.marca ? nombreDeMarca(config.tarjeta.marca) : 'Tarjeta'}
+            {config.tarjeta.ultimosCuatro && ` terminada en ${config.tarjeta.ultimosCuatro}`}
+          </strong>
+          {config.tarjeta.vence && `, vence ${mesCorto(config.tarjeta.vence)}`}.
         </p>
       )}
       {config.renovacionAuto && config.proximaFechaCobro ? (
         <p>
-          Próximo cobro automático previsto: <strong>{fechaLarga(config.proximaFechaCobro)}</strong>
-          .
+          Próximo cobro automático: <strong>{fechaLarga(config.proximaFechaCobro)}</strong>.
+          {config.periodoPagadoHasta && config.proximaFechaCobro < config.periodoPagadoHasta && (
+            <span className="block text-muted-foreground">
+              Cobramos antes de que venza tu mes, el {fechaLarga(config.periodoPagadoHasta)}, y no
+              pierdes esos días.
+            </span>
+          )}
         </p>
       ) : (
-        <p>La renovación automática está cancelada; no habrá nuevos cobros automáticos.</p>
+        <p>
+          {config.renovacionAuto
+            ? 'No hay un próximo cobro programado.'
+            : 'La renovación automática está cancelada; no habrá nuevos cobros automáticos.'}
+        </p>
       )}
       <Button
         className="mt-1 justify-self-start"
@@ -73,6 +93,20 @@ function TarjetaGuardada({
       </Button>
     </div>
   );
+}
+
+/** De AAAA-MM a MM/AA, como en el plástico. */
+const mesCorto = (vence: string) => `${vence.slice(5)}/${vence.slice(2, 4)}`;
+
+/** Lee y revisa los datos con las mismas reglas de la API. */
+function leerPagador(formulario: HTMLFormElement) {
+  const { direccion, departamento, ciudad, celular, telefono, ...datos } = Object.fromEntries(
+    new FormData(formulario),
+  );
+  return datosPagador.safeParse({
+    ...datos,
+    contacto: { direccion, departamento, ciudad, celular, telefono: telefono || null },
+  });
 }
 
 function ResultadoCobro({
@@ -89,9 +123,28 @@ function ResultadoCobro({
   if (cobro.estado === 'PENDIENTE') {
     return (
       <div className="grid gap-3">
-        <p className="rounded-lg border p-4 text-sm">
-          Factura <strong>{cobro.bill}</strong> · {pesos(cobro.valorCop)} · Estado pendiente
-        </p>
+        <section
+          aria-labelledby="pago-en-confirmacion"
+          className="grid gap-3 rounded-lg border p-4 text-sm"
+        >
+          <h2 id="pago-en-confirmacion" className="font-heading text-xl font-medium">
+            Tu pago está en confirmación
+          </h2>
+          <p>
+            Enviamos tu pago de {pesos(cobro.valorCop)} a PagoSim, que todavía no lo aprueba. No
+            tienes que hacer nada más; puedes cerrar esta página.
+          </p>
+          <ul className="grid list-disc gap-1.5 pl-5">
+            <li>Si se aprueba, tu suscripción se activa sola.</li>
+            <li>
+              Te enviaremos un correo con el resultado, al correo del administrador del taller.
+            </li>
+            <li>No envíes otro pago: podrían cobrarte dos veces.</li>
+          </ul>
+          <p className="wrap-anywhere text-muted-foreground">
+            Factura {cobro.bill}. Tenla a mano si nos escribes.
+          </p>
+        </section>
         <Button onClick={onConsultar} disabled={ocupado}>
           {ocupado ? 'Consultando…' : 'Consultar estado del pago'}
         </Button>
@@ -109,7 +162,8 @@ function ResultadoCobro({
   return (
     <div className="grid gap-3">
       <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
-        El cobro quedó {cobro.estado.toLowerCase()}. Puedes intentar con otra tarjeta.
+        El cobro quedó {cobro.estado.toLowerCase()}. No repitas el pago enseguida: varios intentos
+        seguidos pueden hacer que el banco bloquee la tarjeta.
       </p>
       <Button variant="outline" onClick={onReintentar}>
         Intentar de nuevo
@@ -128,14 +182,17 @@ export function PanelSuscripcion() {
   const [cobro, setCobro] = useState<EstadoCobro | null>(null);
   const [checkoutAbierto, setCheckoutAbierto] = useState(false);
 
-  async function cargarConfig() {
+  async function cargarConfig(): Promise<Configuracion | null> {
     setCargandoConfig(true);
     try {
       const nueva = await api('/cobros/configuracion', configuracionSchema);
       setConfig(nueva);
+      if (nueva.pagoEnCurso) setCobro(nueva.pagoEnCurso);
       if (nueva.llavePublica) window.PagoSim?.setPublicKey(nueva.llavePublica);
+      return nueva;
     } catch {
       setError('Solo la persona administradora del taller puede ver la suscripción.');
+      return null;
     } finally {
       setCargandoConfig(false);
     }
@@ -153,25 +210,34 @@ export function PanelSuscripcion() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estado]);
 
-  async function enviar(formulario: HTMLFormElement, tokenTarjeta: string) {
-    const datos = new FormData(formulario);
+  /** Tras un error el pago pudo entrar: con otra cobertura se cierra el formulario. */
+  async function revisarTrasError(e: unknown) {
+    const nueva = await cargarConfig();
+    if (nueva && nueva.coberturaHasta !== config?.coberturaHasta) {
+      setCheckoutAbierto(false);
+      setError('');
+      setMensaje('El pago ya quedó registrado. Revisa la cobertura y el historial.');
+      return;
+    }
+    setError(e instanceof Error ? e.message : 'No se pudo completar el pago.');
+  }
+
+  async function enviar(pagador: DatosPagador, tokenTarjeta: string, tarjeta?: TarjetaVisible) {
     const respuesta = await api('/cobros/checkout', checkoutSchema, {
       metodo: 'POST',
       cuerpo: {
         tokenTarjeta,
-        nombre: datos.get('nombre'),
-        apellido: datos.get('apellido'),
-        email: datos.get('email'),
-        tipoDocumento: datos.get('tipoDocumento'),
-        documento: datos.get('documento'),
-        aceptaRenovacion: datos.get('aceptaRenovacion') === 'on',
+        ...pagador,
+        tarjeta,
+        aceptaRenovacion: true,
+        coberturaHasta: config?.coberturaHasta ?? null,
       },
     });
     setCobro({ ...respuesta, periodoFin: respuesta.periodoFin ?? new Date() });
     setMensaje(
       respuesta.estado === 'APROBADO'
         ? `Pago aprobado. ${respuesta.plan}: ${pesos(respuesta.valorCop)}. La suscripción está activa.`
-        : `PagoSim está confirmando el pago de ${respuesta.bill}. No envíes otro pago.`,
+        : '',
     );
   }
 
@@ -191,10 +257,11 @@ export function PanelSuscripcion() {
         );
       } else if (estadoActual.estado === 'PENDIENTE') {
         setMensaje(
-          'PagoSim aún confirma el pago. No vuelvas a intentarlo; puedes consultar de nuevo en un momento.',
+          'PagoSim todavía no responde. Tu suscripción se activa sola cuando apruebe el pago.',
         );
       } else {
-        setMensaje('PagoSim no aprobó el cobro. Puedes intentar con otra tarjeta.');
+        setMensaje('PagoSim no aprobó el cobro.');
+        anotarRechazo(window.localStorage, Date.now());
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo consultar el pago.');
@@ -227,12 +294,50 @@ export function PanelSuscripcion() {
     }
   }
 
-  function pagar(evento: React.FormEvent<HTMLFormElement>) {
+  /** Enviar la tarjeta ya cuenta como intento en el banco: lo que impida cobrar se revisa antes. */
+  async function sePuedeCobrar(): Promise<boolean> {
+    const espera = minutosDeEspera(window.localStorage, Date.now());
+    if (espera) {
+      setError(
+        `Espera ${espera} min antes de intentar otra vez. Varios intentos seguidos pueden hacer que el banco bloquee la tarjeta.`,
+      );
+      return false;
+    }
+    const nueva = await cargarConfig();
+    if (!nueva) {
+      setError('No pudimos revisar tu suscripción, así que no enviamos la tarjeta. Intenta luego.');
+      return false;
+    }
+    if (nueva.pagoEnCurso) {
+      setMensaje('Ya hay un pago en curso. No enviamos la tarjeta otra vez.');
+      return false;
+    }
+    if (nueva.coberturaHasta !== config?.coberturaHasta || nueva.valorCop !== config?.valorCop) {
+      setError('El valor o la cobertura cambiaron. Revísalos y vuelve a pagar.');
+      return false;
+    }
+    try {
+      await api('/cobros/preparar', preparacionSchema, { metodo: 'POST' });
+    } catch {
+      setError(
+        'No hay conexión con PagoSim en este momento, así que no enviamos la tarjeta. Intenta en unos minutos.',
+      );
+      return false;
+    }
+    return true;
+  }
+
+  async function pagar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     setError('');
     setMensaje('');
     setCobro(null);
     const formulario = evento.currentTarget;
+    const pagador = leerPagador(formulario);
+    if (!pagador.success) {
+      setError(pagador.error.issues[0]?.message ?? 'Revisa los datos de quien paga.');
+      return;
+    }
     setOcupado(true);
     if (config?.proveedor === 'off') {
       if (process.env.NODE_ENV === 'production') {
@@ -240,7 +345,7 @@ export function PanelSuscripcion() {
         setOcupado(false);
         return;
       }
-      void enviar(formulario, 'simulacion-local')
+      void enviar(pagador.data, 'simulacion-local')
         .catch((e: unknown) => {
           setError(e instanceof Error ? e.message : 'No se pudo simular el pago.');
         })
@@ -265,18 +370,31 @@ export function PanelSuscripcion() {
       setOcupado(false);
       return;
     }
+    if (!(await sePuedeCobrar())) {
+      setOcupado(false);
+      return;
+    }
+    const campo = (nombre: string) =>
+      formulario.querySelector<HTMLInputElement>(`[data-pagosim="card[${nombre}]"]`)?.value ?? '';
+    const tarjeta = tarjetaVisibleDe(campo('number'), campo('exp_month'), campo('exp_year'));
+    let respondido = false;
     sdk.token.create(formulario, (fallo, token) => {
+      if (respondido) return;
+      respondido = true;
       const valor = typeof token === 'string' ? token : token?.id;
       if (fallo || !valor) {
-        setError(
-          fallo?.data?.description ?? 'PagoSim no pudo validar la tarjeta. Revisa los datos.',
-        );
+        const rechazo = leerRechazoTarjeta(fallo);
+        registrarTarjetaRechazada(rechazo.motivo);
+        // Un texto suelto es un campo mal escrito: el SDK no llegó a enviar la tarjeta.
+        if (typeof fallo !== 'string') anotarRechazo(window.localStorage, Date.now());
+        setError(rechazo.mensaje);
         setOcupado(false);
         return;
       }
-      void enviar(formulario, valor)
+      void enviar(pagador.data, valor, tarjeta)
         .catch((e: unknown) => {
-          setError(e instanceof Error ? e.message : 'No se pudo completar el pago.');
+          anotarRechazo(window.localStorage, Date.now());
+          return revisarTrasError(e);
         })
         .finally(() => setOcupado(false));
     });
@@ -299,11 +417,15 @@ export function PanelSuscripcion() {
     if (!checkoutAbierto) {
       return (
         <Button onClick={() => setCheckoutAbierto(true)}>
-          {datos.tienePerfil ? 'Actualizar tarjeta y pagar el siguiente mes' : 'Continuar al pago'}
+          {datos.periodoPagadoHasta
+            ? 'Actualizar tarjeta y pagar el siguiente mes'
+            : 'Continuar al pago'}
         </Button>
       );
     }
-    return <FormularioPago config={datos} ocupado={ocupado} onEnviar={pagar} />;
+    return (
+      <FormularioPago config={datos} ocupado={ocupado} onEnviar={(evento) => void pagar(evento)} />
+    );
   }
 
   return (
@@ -331,7 +453,7 @@ export function PanelSuscripcion() {
               Entorno de pruebas: usa una tarjeta de prueba de PagoSim. No se hará un cobro real.
             </p>
           )}
-          {config.tienePerfil && !cobro && (
+          {config.tienePerfil && config.periodoPagadoHasta && !cobro && (
             <TarjetaGuardada
               config={config}
               ocupado={ocupado}
@@ -355,8 +477,9 @@ export function PanelSuscripcion() {
       )}
       {config && <HistorialPagos />}
       <p className="text-xs text-muted-foreground">
-        Los datos completos de tarjeta se envían directamente a PagoSim para tokenización. TallerLab
-        recibe y cifra únicamente el token.
+        El número completo y el CVC van directo a PagoSim: TallerLab no los recibe. Guardamos
+        cifrada la autorización para cobrar y, para que reconozcas tu tarjeta, su marca, los últimos
+        cuatro dígitos y el vencimiento.
       </p>
     </div>
   );

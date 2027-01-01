@@ -97,8 +97,8 @@ describe('Órdenes entregadas (integración)', () => {
       .get(url('desde=2026-01-10&hasta=2026-01-31'))
       .set('Authorization', recepcion)
       .expect(200);
-    expect(body.map((o: { placa: string }) => o.placa)).toEqual(['XYZ98E', 'ABC12D']);
-    expect(body[0]).toMatchObject({
+    expect(body.filas.map((o: { placa: string }) => o.placa)).toEqual(['XYZ98E', 'ABC12D']);
+    expect(body.filas[0]).toMatchObject({
       estado: 'ENTREGADA',
       servicio: 'Mantenimiento',
       total: 100000,
@@ -111,7 +111,8 @@ describe('Órdenes entregadas (integración)', () => {
       .get(url('desde=2026-01-01&hasta=2026-02-28&placa=abc12'))
       .set('Authorization', recepcion)
       .expect(200);
-    expect(body).toHaveLength(2);
+    expect(body).toMatchObject({ total: 2 });
+    expect(body.filas).toHaveLength(2);
   });
 
   it('es solo para el mostrador y valida el rango', async () => {

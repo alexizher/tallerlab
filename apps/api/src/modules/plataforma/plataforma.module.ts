@@ -1,8 +1,10 @@
 import { Argon2Hasher } from '../identidad/infrastructure/argon2-hasher.js';
 import { EntrarPanelPlataforma } from './application/entrar-panel-plataforma.js';
+import { RenovarPanelPlataforma } from './application/renovar-panel-plataforma.js';
 import {
   CUENTAS_PLATAFORMA,
   SESIONES_PLATAFORMA,
+  HISTORIAL_PANEL_PLATAFORMA,
   TALLERES_PANEL_PLATAFORMA,
   VERIFICADOR_CLAVE_PLATAFORMA,
 } from './domain/panel-plataforma.js';
@@ -10,8 +12,12 @@ import {
   PanelPlataformaController,
   SesionPanelPlataformaController,
 } from './http/panel-plataforma.controller.js';
+import { USUARIOS_PANEL_PLATAFORMA } from './domain/usuarios-panel.js';
+import { ClavePanelController, PanelUsuariosController } from './http/panel-usuarios.controller.js';
+import { PrismaUsuariosPanel } from './infrastructure/prisma-usuarios-panel.js';
 import { PanelPlataformaGuard } from './http/panel-plataforma.guard.js';
 import { PrismaCuentasPlataforma } from './infrastructure/prisma-cuentas-plataforma.js';
+import { PrismaHistorialPanel } from './infrastructure/prisma-historial-panel.js';
 import { PrismaTalleresPanel } from './infrastructure/prisma-talleres-panel.js';
 import { TokenPanelPlataforma } from './infrastructure/token-panel-plataforma.js';
 import { Module } from '@nestjs/common';
@@ -19,6 +25,7 @@ import { ConfiguracionModule } from '../configuracion/configuracion.module.js';
 import { IdentidadModule } from '../identidad/identidad.module.js';
 import { NotificacionesModule } from '../notificaciones/notificaciones.module.js';
 import { CATALOGO_PLATAFORMA } from './domain/catalogo-plataforma.js';
+import { PanelHistorialController } from './http/panel-historial.controller.js';
 import { PanelBahiasController } from './http/panel-bahias.controller.js';
 import { PanelPaquetesController } from './http/panel-paquetes.controller.js';
 import { PanelPersonalController } from './http/panel-personal.controller.js';
@@ -58,7 +65,10 @@ import { PrismaRegistroPendienteRepositorio } from './infrastructure/prisma-regi
     PlataformaController,
     PanelPlataformaController,
     SesionPanelPlataformaController,
+    PanelUsuariosController,
+    ClavePanelController,
     PanelBahiasController,
+    PanelHistorialController,
     PanelPaquetesController,
     PanelPersonalController,
     PanelCatalogoController,
@@ -68,10 +78,13 @@ import { PrismaRegistroPendienteRepositorio } from './infrastructure/prisma-regi
   ],
   providers: [
     EntrarPanelPlataforma,
+    RenovarPanelPlataforma,
     PanelPlataformaGuard,
+    { provide: USUARIOS_PANEL_PLATAFORMA, useClass: PrismaUsuariosPanel },
     { provide: CUENTAS_PLATAFORMA, useClass: PrismaCuentasPlataforma },
     { provide: SESIONES_PLATAFORMA, useClass: TokenPanelPlataforma },
     { provide: VERIFICADOR_CLAVE_PLATAFORMA, useClass: Argon2Hasher },
+    { provide: HISTORIAL_PANEL_PLATAFORMA, useClass: PrismaHistorialPanel },
     { provide: TALLERES_PANEL_PLATAFORMA, useClass: PrismaTalleresPanel },
     { provide: REGISTRO_PENDIENTE_REPOSITORIO, useClass: PrismaRegistroPendienteRepositorio },
     { provide: ALTA_TALLERES, useClass: PrismaAltaTalleres },

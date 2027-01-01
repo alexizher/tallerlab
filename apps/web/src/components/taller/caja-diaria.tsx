@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { NOMBRE_METODO } from '@/lib/pagos';
 import { diaEnPalabras, fechaYHora } from '@/lib/recibo';
 import { useSesion } from '@/lib/sesion';
+import { cn } from '@/lib/utils';
 
 const API = '/ingresos/caja';
 const MEDIOS = ['EFECTIVO', 'TRANSFERENCIA', 'TARJETA', 'BREB', 'OTRO'] as const;
@@ -244,7 +245,7 @@ function Detalle({
         })}
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-80 text-left text-sm">
+          <table className={cn('w-full text-left text-sm', cierre && 'tabla-apilada')}>
             <thead>
               <tr>
                 <th>Medio</th>
@@ -256,14 +257,20 @@ function Detalle({
             <tbody>
               {MEDIOS.map((medio) => (
                 <tr key={medio} className="border-t">
-                  <th scope="row" className="py-2 pr-2 font-normal">
+                  <th scope="row" className="py-2 pr-2 font-normal max-md:font-medium">
                     {NOMBRE_METODO[medio]}
                   </th>
-                  <td className="pr-2 tabular-nums">{pesos.format(caja.esperado[medio])}</td>
+                  <td data-etiqueta="Esperado" className="pr-2 tabular-nums">
+                    {pesos.format(caja.esperado[medio])}
+                  </td>
                   {cierre ? (
                     <>
-                      <td className="pr-2 tabular-nums">{pesos.format(cierre.contado[medio])}</td>
-                      <td className="tabular-nums">{pesos.format(cierre.diferencia[medio])}</td>
+                      <td data-etiqueta="Contado" className="pr-2 tabular-nums">
+                        {pesos.format(cierre.contado[medio])}
+                      </td>
+                      <td data-etiqueta="Diferencia" className="tabular-nums">
+                        {pesos.format(cierre.diferencia[medio])}
+                      </td>
                     </>
                   ) : (
                     <td className="py-1">
@@ -272,7 +279,7 @@ function Detalle({
                         aria-label={`Contado en ${NOMBRE_METODO[medio]}`}
                         {...dinero}
                         min={medio === 'EFECTIVO' ? 0 : -dinero.max}
-                        className="w-32"
+                        className="min-w-24 sm:w-32"
                       />
                     </td>
                   )}

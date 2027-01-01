@@ -1,13 +1,7 @@
-import { encolarTelegramCobros } from './encolar-telegram-cobros.js';
-import { correoDeRenovacion } from '../domain/correos-cobros.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { contactoPagador, type ContactoPagador } from '@tallerlab/contracts';
 import { randomUUID } from 'node:crypto';
-import {
-  ENVIADOR_CORREO,
-  type EnviadorCorreo,
-  CIFRADOR,
-  type Cifrador,
-} from '../../../shared/domain/index.js';
+import { CIFRADOR, type Cifrador } from '../../../shared/domain/index.js';
 import { ENV, type Env } from '../../../shared/infrastructure/config/env.js';
 import { terminosDelSiguienteCobro } from '../../../shared/infrastructure/taller/catalogo-planes.js';
 import { PrismaPlataforma } from '../../../shared/infrastructure/prisma/prisma-plataforma.service.js';
@@ -16,8 +10,8 @@ import {
   type PasarelaPago,
   type ResultadoPasarela,
 } from '../domain/pasarela-pago.js';
-import { URL_SUSCRIPCION, type UrlSuscripcion } from '../domain/avisos-suscripcion.js';
-import { despuesDeFallo, fechaDeRenovacion, siguientePeriodo } from '../domain/reglas-cobro.js';
+import { modoCoincide, sinPagoDePrueba } from '../domain/modo-de-pago.js';
+import { despuesDeFallo, proximaRenovacion, siguientePeriodo } from '../domain/reglas-cobro.js';
 import { aplicarPago } from './aplicar-pago.js';
 import { tieneGratuidad } from '../../../shared/domain/estado-taller.js';
 
@@ -31,10 +25,20 @@ export class ProcesarRenovacion {
     private readonly prisma: PrismaPlataforma,
     @Inject(PASARELA_PAGO) private readonly pasarela: PasarelaPago,
     @Inject(CIFRADOR) private readonly cifrador: Cifrador,
-    @Inject(ENVIADOR_CORREO) private readonly correo: EnviadorCorreo,
     @Inject(ENV) private readonly env: Env,
-    @Inject(URL_SUSCRIPCION) private readonly urlSuscripcion: UrlSuscripcion,
   ) {}
+
+  /** Un contacto ilegible no frena la renovación: se cobra sin él, como en los perfiles viejos. */
+  private leerContacto(tallerId: string, cifrado: string | null): ContactoPagador | null {
+    if (!cifrado) return null;
+    try {
+      return contactoPagador.parse(JSON.parse(this.cifrador.descifrar(cifrado)));
+    } catch {
+      // El mensaje del error puede traer un trozo de la dirección: no se registra.
+      this.logger.warn(`No se pudo leer el contacto guardado de ${tallerId}; se cobra sin él`);
+      return null;
+    }
+  }
 
   async ejecutar(tallerId: string, ahora: Date): Promise<void> {
     if (this.env.PAYMENTS_PROVIDER !== 'pagosim') return;
@@ -67,7 +71,7 @@ export class ProcesarRenovacion {
     const inicioPeriodo = cobertura.fin;
     const ultimoIntento = await this.prisma.cobro.findFirst({
       where: { tallerId, periodoInicio: { gte: inicioPeriodo } },
-      orderBy: [{ periodoInicio: 'desc' }, { intento: 'desc' }],
+      orderBy: { creadoEn: 'desc' },
       select: {
         id: true,
         bill: true,
@@ -80,31 +84,31 @@ export class ProcesarRenovacion {
         condiciones: true,
         refPagoSim: true,
         proximoReintento: true,
+        creadoEn: true,
       },
     });
 
     if (ultimoIntento?.estado === 'PENDIENTE') {
       if (ultimoIntento.refPagoSim) {
-        const resultado = await this.pasarela.consultar(ultimoIntento.refPagoSim);
+        const resultado = this.leer(await this.pasarela.consultar(ultimoIntento.refPagoSim));
         if (this.coincide(resultado, ultimoIntento.bill, ultimoIntento.valorCop)) {
-          await this.resolver(tallerId, taller.slug, perfil.email, ultimoIntento, resultado, ahora);
+          await this.resolver(tallerId, ultimoIntento, resultado, ahora);
         }
       }
       return;
     }
 
     if (tieneGratuidad(taller, ahora) || (taller.pruebaHasta && taller.pruebaHasta > ahora)) return;
-    if (ultimoIntento) {
-      if (ultimoIntento.estado === 'APROBADO') return;
-      if (!ultimoIntento.proximoReintento || ultimoIntento.proximoReintento > ahora) return;
-    } else if (fechaDeRenovacion(cobertura.fin) > ahora) {
-      return;
-    }
+    if (ultimoIntento?.estado === 'APROBADO') return;
+    const renovacion = proximaRenovacion(cobertura.fin, taller);
+    if (renovacion > ahora) return;
+    // Un pago manual que falló antes de la fecha de renovación no la reemplaza.
+    const reintento = ultimoIntento && ultimoIntento.creadoEn >= renovacion ? ultimoIntento : null;
+    if (reintento && (!reintento.proximoReintento || reintento.proximoReintento > ahora)) return;
 
-    const periodo = ultimoIntento
-      ? { inicio: ultimoIntento.periodoInicio, fin: ultimoIntento.periodoFin }
+    const periodo = reintento
+      ? { inicio: reintento.periodoInicio, fin: reintento.periodoFin }
       : siguientePeriodo(cobertura.fin > ahora ? cobertura.fin : null, ahora);
-    const intento = (ultimoIntento?.intento ?? 0) + 1;
     const bill = `TLB-${tallerId.slice(0, 8)}-${randomUUID()}`;
     const cobroId = randomUUID();
     const cobro = await this.prisma.$transaction(async (tx) => {
@@ -131,13 +135,20 @@ export class ProcesarRenovacion {
 
       const vigente = await tx.cobro.findFirst({
         where: { tallerId, periodoInicio: { gte: inicioPeriodo } },
-        orderBy: [{ periodoInicio: 'desc' }, { intento: 'desc' }],
+        orderBy: { creadoEn: 'desc' },
         select: { id: true, estado: true },
       });
       if (vigente?.id !== ultimoIntento?.id || vigente?.estado !== ultimoIntento?.estado)
         return null;
+      const pendiente = await tx.cobro.count({
+        where: { tallerId, estado: 'PENDIENTE', periodoInicio: { gte: inicioPeriodo } },
+      });
+      if (pendiente) return null;
+      const anteriores = await tx.cobro.count({
+        where: { tallerId, periodoInicio: periodo.inicio },
+      });
       // Un reintento repite el plan y el importe del intento que falló.
-      const terminos = ultimoIntento ?? (await terminosDelSiguienteCobro(tx, condiciones));
+      const terminos = reintento ?? (await terminosDelSiguienteCobro(tx, condiciones));
       return tx.cobro.create({
         data: {
           id: cobroId,
@@ -147,33 +158,36 @@ export class ProcesarRenovacion {
           plan: terminos.plan,
           valorCop: terminos.valorCop,
           ...(terminos.condiciones === null ? {} : { condiciones: terminos.condiciones }),
-          intento,
+          intento: anteriores + 1,
           bill,
+          creadoEn: ahora,
         },
-        select: { plan: true, valorCop: true },
+        select: { plan: true, valorCop: true, intento: true },
       });
     });
     if (!cobro) return;
-    const { plan, valorCop } = cobro;
+    const { plan, valorCop, intento } = cobro;
 
     let resultado: ResultadoPasarela;
     try {
-      resultado = await this.pasarela.cobrar({
+      const respuesta = await this.pasarela.cobrar({
         tokenTarjeta: this.cifrador.descifrar(perfil.tokenCifrado),
         clienteId: perfil.pagosimClienteId,
         tipoDocumento: perfil.tipoDocumento,
         documento: this.cifrador.descifrar(perfil.documentoCifrado),
+        contacto: this.leerContacto(tallerId, perfil.contactoCifrado),
         nombre: perfil.nombre,
         apellido: perfil.apellido,
         email: perfil.email,
         bill,
-        descripcion: `Renovación TallerLab ${plan}`,
+        descripcion: `Renovación TallerLab ${plan}, taller ${taller.slug}`,
         valorCop,
         ip: this.cifrador.descifrar(perfil.ipCifrada),
         tallerId,
         cobroId,
         urlRespuesta: new URL('/suscripcion', this.env.PAYMENTS_PUBLIC_BASE_URL!).href,
       });
+      resultado = this.leer(respuesta);
     } catch (error) {
       this.logger.error(
         `No se pudo iniciar la renovación ${bill}: ${error instanceof Error ? error.message : String(error)}`,
@@ -181,14 +195,14 @@ export class ProcesarRenovacion {
       return;
     }
 
-    if (!this.coincide(resultado, bill, valorCop)) {
+    // Un rechazo definitivo de la petición no trae factura: PagoSim no creó la transacción.
+    const sinTransaccion = resultado.estado === 'FALLIDO' && !resultado.refPagoSim;
+    if (!sinTransaccion && !this.coincide(resultado, bill, valorCop)) {
       this.logger.warn(`Respuesta sin conciliar para renovación ${bill}`);
       return;
     }
     await this.resolver(
       tallerId,
-      taller.slug,
-      perfil.email,
       {
         id: cobroId,
         bill,
@@ -200,13 +214,17 @@ export class ProcesarRenovacion {
     );
   }
 
+  private leer(resultado: ResultadoPasarela): ResultadoPasarela {
+    return sinPagoDePrueba(resultado, this.env.PAGOSIM_TEST ?? false);
+  }
+
   private coincide(resultado: ResultadoPasarela, bill: string, valorCop: number): boolean {
     return (
       resultado.estado !== 'DESCONOCIDO' &&
       resultado.bill === bill &&
       Number(resultado.monto) === valorCop &&
       resultado.moneda === 'COP' &&
-      resultado.prueba === this.env.PAGOSIM_TEST &&
+      modoCoincide(resultado, this.env.PAGOSIM_TEST ?? false) &&
       (resultado.estado === 'PENDIENTE' ||
         (Boolean(resultado.refPagoSim) && Boolean(resultado.transaccionId)))
     );
@@ -214,8 +232,6 @@ export class ProcesarRenovacion {
 
   private async resolver(
     tallerId: string,
-    slug: string,
-    email: string,
     cobro: {
       id: string;
       bill: string;
@@ -231,15 +247,15 @@ export class ProcesarRenovacion {
       terminal === 'RECHAZADO' || terminal === 'FALLIDO'
         ? despuesDeFallo(cobro.intento, ahora)
         : null;
-    const correo = correoDeRenovacion(cobro.bill, this.urlSuscripcion(slug));
-    const actualizado = await this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const cambio = await tx.cobro.updateMany({
         where: { id: cobro.id, estado: 'PENDIENTE' },
         data: {
           razon: resultado.razon ?? null,
           estado: terminal,
-          refPagoSim: resultado.refPagoSim,
-          transaccionId: resultado.transaccionId,
+          // Una respuesta sin datos no borra la referencia que ya trajo el webhook.
+          ...(resultado.refPagoSim && { refPagoSim: resultado.refPagoSim }),
+          ...(resultado.transaccionId && { transaccionId: resultado.transaccionId }),
           revisarDesde: terminal === 'PENDIENTE' ? ahora : null,
           aplicadoEn: terminal === 'APROBADO' ? ahora : null,
           proximoReintento: despues?.proximoReintento ?? null,
@@ -248,27 +264,9 @@ export class ProcesarRenovacion {
       if (cambio.count === 1 && terminal === 'APROBADO') {
         await aplicarPago(tx, tallerId, cobro.id);
         await tx.perfilCobro.update({ where: { tallerId }, data: { estado: 'ACTIVO' } });
-        if (this.env.TELEGRAM_BOT_TOKEN)
-          await encolarTelegramCobros(tx, tallerId, cobro.id, correo);
       } else if (cambio.count === 1 && despues?.tipo === 'EN_MORA') {
         await tx.perfilCobro.update({ where: { tallerId }, data: { estado: 'EN_MORA' } });
       }
-      return cambio.count;
     });
-
-    if (actualizado !== 1) return;
-    if (terminal === 'APROBADO') {
-      await this.avisar(email, correo.asunto, correo.texto);
-    }
-  }
-
-  private async avisar(para: string, asunto: string, texto: string): Promise<void> {
-    try {
-      await this.correo.enviar({ para, asunto, texto });
-    } catch (error) {
-      this.logger.error(
-        `No se pudo enviar el aviso de cobro a ${para}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
   }
 }

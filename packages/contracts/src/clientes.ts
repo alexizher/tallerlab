@@ -1,5 +1,6 @@
 import { procedenciaRepuesto } from './procedencia-repuesto.js';
 import { z } from 'zod';
+import { fotosInstalacion } from './fotos-instalacion.js';
 import { tipoMotor } from './vehiculos.js';
 
 /** Celular colombiano, con o sin +57. */
@@ -80,6 +81,8 @@ const repuestoInstalado = z.object({
   proximoCambio: z.string().nullable(),
   garantiaHasta: z.string().nullable(),
   reemplazadoEn: z.string().nullable(),
+  /** Fotos de la pieza retirada y de la nueva, si el taller las tomó. */
+  instalacion: fotosInstalacion.nullable().optional(),
 });
 
 export const ordenDelCliente = z.object({

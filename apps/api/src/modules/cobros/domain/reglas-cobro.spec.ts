@@ -1,4 +1,5 @@
 import {
+  corridaQueCobra,
   despuesDeFallo,
   fechaDeRenovacion,
   puedeResolverCobro,
@@ -36,6 +37,14 @@ describe('siguiente periodo mensual', () => {
 
 it('la renovación vence tres días antes del fin de la cobertura', () => {
   expect(fechaDeRenovacion(fecha('2026-11-25T12:00:00Z'))).toEqual(AHORA);
+});
+
+it.each([
+  ['a las 12:20 p. m., la corrida es la mañana siguiente', '2027-01-26T17:20:35Z', '2027-01-27'],
+  ['a las 6:00 a. m., la corrida es ese mismo día', '2027-01-26T11:00:00Z', '2027-01-26'],
+  ['a las 7:00 a. m. en punto, la corrida es esa', '2027-01-26T12:00:00Z', '2027-01-26'],
+])('si la renovación vence %s', (_caso, renovacion, dia) => {
+  expect(corridaQueCobra(fecha(renovacion))).toEqual(fecha(`${dia}T12:00:00Z`));
 });
 
 describe('reintentos de cobro', () => {

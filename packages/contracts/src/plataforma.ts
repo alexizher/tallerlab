@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MIN_CLAVE } from './identidad.js';
+import { whatsappTaller } from './configuracion.js';
 import { vehiculosAtendidos } from './vehiculos.js';
 
 /** Subdominios que no pueden ser de un taller (mismos que el CHECK `taller_slug_valido`). */
@@ -43,6 +44,8 @@ export const registroTaller = z.object({
   slug,
   nit: z.string().trim().min(5).max(20).optional(),
   nombreAdmin: z.string().trim().min(2).max(120),
+  /** Una página abierta antes de existir la pregunta no lo manda. */
+  whatsapp: whatsappTaller.optional(),
   email,
   password: z.string().min(MIN_CLAVE).max(200),
   /** Una página abierta antes de existir la pregunta no lo manda. */

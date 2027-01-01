@@ -39,6 +39,9 @@ const MAX_ENTRADA = 20_000;
 /** Un terminal obedece los caracteres de control: en el registro quedan como espacios. */
 const sinControl = (valor: string): string => valor.replace(/\p{Cc}/gu, ' ');
 
+/** Un CVC o un vencimiento son muy cortos para reconocerlos: en un rechazo se tapa cada dígito. */
+export const sinDigitos = (valor: string): string => valor.replace(/\d/g, '#');
+
 const texto = (largo: number, limpiar: (valor: string) => string) =>
   z
     .string()
@@ -54,9 +57,14 @@ const base = {
     .transform((ruta) => sinControl(rutaSinDatos(ruta))),
 };
 
-/** Lo que el navegador le cuenta al registro: qué página se abrió o qué falló en ella. */
+/** Lo que el navegador le cuenta al registro: qué página se abrió, qué falló o qué tarjeta no pasó. */
 export const eventoWeb = z.discriminatedUnion('tipo', [
   z.object({ ...base, tipo: z.literal('pagina') }),
+  z.object({
+    ...base,
+    tipo: z.literal('tarjeta-rechazada'),
+    motivo: texto(MAX_MENSAJE, (motivo) => sinControl(sinDigitos(motivo))),
+  }),
   z.object({
     ...base,
     tipo: z.literal('error'),

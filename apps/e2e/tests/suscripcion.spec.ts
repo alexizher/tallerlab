@@ -22,11 +22,6 @@ const PNG = Buffer.from(
   'base64',
 );
 
-// El recorrido guiado se abre la primera vez y tapa la pantalla: aquí ya se da por visto.
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
-});
-
 async function entrar(page: Page, slug: string, email: string, password: string): Promise<void> {
   await page.goto(`${urlDeTaller(slug)}/entrar`);
   await page.getByLabel('Correo').fill(email);
@@ -55,6 +50,10 @@ test('registro, prueba y activación con la pasarela apagada: el taller queda AC
   await page.getByLabel('Apellido').fill('Registrado');
   await page.getByLabel('Correo').fill(EMAIL_REGISTRADO);
   await page.getByLabel('Número de documento').fill('12345678');
+  await page.getByLabel('Dirección').fill('Calle 10 # 5-20');
+  await page.getByLabel('Departamento').selectOption('Antioquia');
+  await page.getByRole('combobox', { name: 'Ciudad' }).fill('Medellín');
+  await page.getByLabel('Celular').fill('3001234567');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Pagar y activar' }).click();
   await expect(page.getByText('La pasarela de pago no está habilitada.')).toBeVisible();
@@ -69,6 +68,10 @@ test('registro, prueba y activación con la pasarela apagada: el taller queda AC
   });
   expect(login.status).toBe(200);
   const { accessToken } = (await login.json()) as { accessToken: string };
+  const configuracion = await fetch(`${api}/cobros/configuracion`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const { coberturaHasta } = (await configuracion.json()) as { coberturaHasta: string | null };
   const pago = await fetch(`${api}/cobros/checkout`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
@@ -79,7 +82,15 @@ test('registro, prueba y activación con la pasarela apagada: el taller queda AC
       email: EMAIL_REGISTRADO,
       tipoDocumento: 'CC',
       documento: '12345678',
+      contacto: {
+        direccion: 'Calle 10 # 5-20',
+        departamento: 'Antioquia',
+        ciudad: 'Medellín',
+        celular: '3001234567',
+        telefono: null,
+      },
       aceptaRenovacion: true,
+      coberturaHasta,
     }),
   });
   expect(pago.status).toBe(200);

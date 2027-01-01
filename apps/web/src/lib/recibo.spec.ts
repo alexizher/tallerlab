@@ -6,6 +6,9 @@ describe('recibo', () => {
     expect(textoMedio({ metodo: 'BREB', conComprobante: true })).toBe(
       'Bre-B (comprobante adjunto)',
     );
+    expect(textoMedio({ metodo: 'BREB', conComprobante: true, referencia: 'M123-9' })).toBe(
+      'Bre-B, referencia M123-9',
+    );
     expect(textoMedio({ metodo: 'BREB', conComprobante: false })).toBe('Bre-B');
     expect(textoMedio({ metodo: 'EFECTIVO', conComprobante: false })).toBe('Efectivo');
   });

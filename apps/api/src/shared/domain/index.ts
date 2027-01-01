@@ -27,6 +27,7 @@ export {
   type EstadoTaller,
   type PeriodosPagados,
 } from './estado-taller.js';
+export { paginaCon, tramo } from './pagina.js';
 export { Result } from './result.js';
 export {
   ROLES_PERSONAL,

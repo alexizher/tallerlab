@@ -7,6 +7,7 @@ import { ConfiguracionModule } from './modules/configuracion/configuracion.modul
 import { AlmacenModule } from './shared/infrastructure/almacen/almacen.module.js';
 import { AgendaModule } from './modules/agenda/agenda.module.js';
 import { IngresosModule } from './modules/ingresos/ingresos.module.js';
+import { TiemposModule } from './modules/tiempos/tiempos.module.js';
 import { ComisionesModule } from './modules/comisiones/comisiones.module.js';
 import { InventarioModule } from './modules/inventario/inventario.module.js';
 import { MantenimientoModule } from './modules/mantenimiento/mantenimiento.module.js';
@@ -40,6 +41,7 @@ const GENERAL_RATE_LIMIT = { ttl: 60_000, limit: 100 };
     OutboxModule,
     IngresosModule,
     ComisionesModule,
+    TiemposModule,
     CatalogosModule,
     CobrosModule,
     ThrottlerModule.forRoot([GENERAL_RATE_LIMIT]),

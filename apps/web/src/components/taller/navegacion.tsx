@@ -3,6 +3,7 @@
 import { estadoTelegram, type Rol } from '@tallerlab/contracts';
 import { RUTA_TELEGRAM } from '@/components/avisos-telegram';
 import {
+  ArrowLeft,
   BookOpen,
   Banknote,
   BellRing,
@@ -17,8 +18,10 @@ import {
   LogOut,
   Menu,
   Package,
+  Rocket,
   Settings,
   Star,
+  Timer,
   TrendingUp,
   Users,
   Wrench,
@@ -31,6 +34,7 @@ import { NombreTaller } from '@/components/nombre-taller';
 import { cn } from '@/lib/utils';
 import { z } from 'zod';
 import { useSesion } from '@/lib/sesion';
+import { usePrimerosPasos } from '@/lib/use-primeros-pasos';
 
 interface Seccion {
   readonly href: string;
@@ -43,7 +47,17 @@ interface Seccion {
   readonly roles?: readonly Rol[];
 }
 
+const EMPEZAR = '/taller/empezar';
+
 const secciones: readonly Seccion[] = [
+  {
+    href: EMPEZAR,
+    nombre: 'Empezar',
+    icono: Rocket,
+    ayuda:
+      'Lo que falta para dejar listo tu taller. Cada paso se marca solo cuando lo haces y la lista desaparece al terminar.',
+    roles: ['ADMIN'],
+  },
   {
     href: '/taller',
     nombre: 'Órdenes',
@@ -173,6 +187,18 @@ const secciones: readonly Seccion[] = [
     roles: ['ADMIN'],
   },
   {
+    href: '/taller/tiempos',
+    nombre: 'Tiempos',
+    icono: Timer,
+    ayuda:
+      'Cuánto dura en promedio cada etapa, en el mes y en total, del taller o de cada mecánico.',
+    pasos: [
+      'En Órdenes sale Demorada cuando un vehículo lleva en su etapa más del doble del promedio.',
+      'En la orden, mostrador ve una fecha de entrega sugerida para darle al cliente. Las dos ayudas empiezan con 5 órdenes que ya pasaron por la etapa.',
+    ],
+    roles: ['ADMIN'],
+  },
+  {
     href: '/taller/comisiones',
     nombre: 'Comisiones',
     icono: Banknote,
@@ -209,10 +235,6 @@ const secciones: readonly Seccion[] = [
     roles: ['ADMIN'],
   },
 ];
-
-const CLAVE_RECORRIDO = 'taller-inicial.recorrido-menu';
-/** Deja ver la pantalla antes de abrir el recorrido. */
-const ESPERA_RECORRIDO_MS = 600;
 
 const activa = (ruta: string, href: string) =>
   href === '/taller' ? ruta === href : ruta === href || ruta.startsWith(`${href}/`);
@@ -273,21 +295,24 @@ function NotaRecorrido({ seccion, recorrido, flotante }: NotaProps) {
       className={cn(
         'flex flex-col gap-3 rounded-md bg-white p-4 text-sm text-slate-900 shadow-xl',
         flotante
-          ? 'fixed z-40 w-80 before:absolute before:top-[var(--flecha,1.5rem)] before:-left-2 before:size-4 before:-translate-y-1/2 before:rotate-45 before:bg-white'
+          ? 'fixed z-40 max-h-[calc(100dvh-1.5rem)] w-80 before:absolute before:top-[var(--flecha,1.5rem)] before:-left-2 before:size-4 before:-translate-y-1/2 before:rotate-45 before:bg-white'
           : 'mt-2',
       )}
     >
       <p className="text-xs font-medium text-slate-500">
         Paso {paso + 1} de {recorrido.total}
       </p>
-      <p className="leading-relaxed">{seccion.ayuda}</p>
-      {seccion.pasos && (
-        <ol className="flex list-decimal flex-col gap-1.5 pl-5 leading-relaxed">
-          {seccion.pasos.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ol>
-      )}
+      {/* Con una ayuda larga se desplaza el texto: los botones quedan siempre a la vista. */}
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+        <p className="leading-relaxed">{seccion.ayuda}</p>
+        {seccion.pasos && (
+          <ol className="flex list-decimal flex-col gap-1.5 pl-5 leading-relaxed">
+            {seccion.pasos.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ol>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -338,7 +363,7 @@ function Enlaces({
   avisos = {},
 }: EnlacesProps) {
   const clase =
-    'flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-left text-base transition-colors hover:bg-sidebar-acento focus-visible:outline-2 focus-visible:outline-sidebar-ring';
+    'flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-left text-base transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring';
   return (
     <>
       <ul className="flex flex-col gap-1">
@@ -352,8 +377,8 @@ function Enlaces({
                 aria-current={activa(ruta, href) ? 'page' : undefined}
                 className={cn(
                   clase,
-                  activa(ruta, href) && 'bg-sidebar-acento font-medium text-white',
-                  guiada && 'bg-sidebar-acento font-medium text-white ring-2 ring-primary',
+                  activa(ruta, href) && 'bg-sidebar-accent font-medium text-white',
+                  guiada && 'bg-sidebar-accent font-medium text-white ring-2 ring-primary',
                 )}
               >
                 <Icono aria-hidden className="size-5 shrink-0" />
@@ -416,23 +441,34 @@ function useTelegram(rol: Rol | null): boolean {
 
 export function NavegacionTaller() {
   const { estado, salir } = useSesion();
-  const ruta = usePathname();
+  const direccion = usePathname();
+  const { pendientes } = usePrimerosPasos();
+  // Sin vehículos recibidos, el tablero muestra los primeros pasos.
+  const ruta = direccion === '/taller' && pendientes.includes('MOTO') ? EMPEZAR : direccion;
   const rol = estado.tipo === 'activa' ? estado.sesion.usuario.rol : null;
   const panel = useRef<HTMLDialogElement>(null);
   const [paso, setPaso] = useState<number | null>(null);
+  // El recorrido se queda con las secciones que había al abrirlo: si "Empezar" o "Avisos"
+  // terminan de cargar en la mitad, los pasos no se corren.
+  const [guiadas, setGuiadas] = useState<readonly Seccion[]>([]);
   const conTelegram = useTelegram(rol);
-  const visibles = secciones.filter(
+  const disponibles = secciones.filter(
     (s) =>
-      (!s.roles || (rol && s.roles.includes(rol))) && (s.href !== '/taller/avisos' || conTelegram),
+      (!s.roles || (rol && s.roles.includes(rol))) &&
+      (s.href !== '/taller/avisos' || conTelegram) &&
+      (s.href !== EMPEZAR || pendientes.length > 0),
   );
+  const visibles = paso === null ? disponibles : guiadas;
   const avisos = useAvisos(rol, ruta);
-  const actual = secciones.find((s) => activa(ruta, s.href))?.nombre ?? 'Taller';
+  const enOrden = ruta.startsWith('/taller/ordenes/');
+  const actual =
+    secciones.find((s) => activa(ruta, s.href))?.nombre ?? (enOrden ? 'Orden' : 'Taller');
   const cerrar = () => panel.current?.close();
 
   // Al cambiar de sección, el panel móvil se cierra solo.
   useEffect(() => {
     panel.current?.close();
-  }, [ruta]);
+  }, [direccion]);
 
   const esCelular = () => !window.matchMedia('(min-width: 768px)').matches;
 
@@ -442,24 +478,14 @@ export function NavegacionTaller() {
     ir: setPaso,
     empezar() {
       if (esCelular()) panel.current?.showModal();
+      setGuiadas(disponibles);
       setPaso(0);
     },
     terminar() {
-      localStorage.setItem(CLAVE_RECORRIDO, 'visto');
       setPaso(null);
       if (esCelular()) cerrar();
     },
   };
-
-  // La primera vez que alguien del taller entra, el recorrido arranca solo.
-  useEffect(() => {
-    if (!rol || localStorage.getItem(CLAVE_RECORRIDO)) return;
-    const inicio = setTimeout(() => {
-      if (esCelular()) panel.current?.showModal();
-      setPaso(0);
-    }, ESPERA_RECORRIDO_MS);
-    return () => clearTimeout(inicio);
-  }, [rol]);
 
   const props = { visibles, ruta, salir: () => void salir(), recorrido, avisos };
 
@@ -472,11 +498,20 @@ export function NavegacionTaller() {
           aria-label="Abrir menú"
           aria-haspopup="dialog"
           onClick={() => panel.current?.showModal()}
-          className="flex size-11 items-center justify-center rounded-md hover:bg-sidebar-acento focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+          className="flex size-11 items-center justify-center rounded-md hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
         >
           <Menu aria-hidden className="size-6" />
         </button>
         <span className="truncate font-heading text-lg font-semibold text-white">{actual}</span>
+        {enOrden && (
+          <Link
+            href="/taller"
+            className="ml-auto flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+          >
+            <ArrowLeft aria-hidden className="size-5" />
+            Volver a órdenes
+          </Link>
+        )}
       </header>
 
       <dialog
@@ -498,7 +533,7 @@ export function NavegacionTaller() {
               type="button"
               aria-label="Cerrar menú"
               onClick={cerrar}
-              className="flex size-11 items-center justify-center rounded-md hover:bg-sidebar-acento focus-visible:outline-2 focus-visible:outline-sidebar-ring"
+              className="flex size-11 items-center justify-center rounded-md hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-sidebar-ring"
             >
               <X aria-hidden className="size-6" />
             </button>

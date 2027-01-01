@@ -406,6 +406,20 @@ describe('Bot de Telegram (integración)', () => {
       expect((await tocar(aprobar)).texto).toMatch(/ya se decidió/);
     });
 
+    it('si la pieza la trae el cliente, pide confirmarlo en vez de aprobar un valor', async () => {
+      await vincular();
+      const propuesta = await proponer((await crearOrden(a, 'AAA11A')).id, {
+        procedencia: 'TRAIDO_POR_CLIENTE',
+        precioUnitario: 0,
+      });
+
+      const detalle = await tocar(boton((await escribir('/repuestos')).botones, /Pastillas/));
+      const respuesta = await tocar(boton(detalle.botones, /Confirmo que lo traigo/));
+
+      expect(respuesta.texto).toMatch(/Entrégalo en el taller/);
+      expect(await estadoDe(propuesta.id)).toBe('APROBADA');
+    });
+
     it('rechazar también pide confirmar', async () => {
       await vincular();
       const propuesta = await proponer((await crearOrden(a, 'AAA11A')).id);

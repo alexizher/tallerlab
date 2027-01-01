@@ -47,8 +47,8 @@ describe('Avisos de fin de prueba (integración)', () => {
       APP_URL_POR_TALLER: true,
     });
     const pasarela: PasarelaPago = {
+      preparar: vi.fn(),
       crearCliente: vi.fn(),
-      agregarTarjeta: vi.fn(),
       consultar: vi.fn(),
       cobrar: vi.fn(),
     };

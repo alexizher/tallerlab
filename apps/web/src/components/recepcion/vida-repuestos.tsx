@@ -35,7 +35,7 @@ export function VidaRepuestos({
         if (vigente) setVidas(v);
       },
       () => {
-        if (vigente) setMensaje('No pudimos consultar la vida de los repuestos.');
+        if (vigente) setMensaje('No pudimos consultar cada cuánto se cambian las piezas.');
       },
     );
     return () => {
@@ -48,7 +48,7 @@ export function VidaRepuestos({
     const form = new FormData(evento.currentTarget);
     const datos = ajusteVidaRepuesto.safeParse({ version: orden.version, ...leerVida(form) });
     if (!datos.success) {
-      setMensaje('Revisa la vida: usa valores positivos y como máximo cien años.');
+      setMensaje('Revisa los números: deben ser mayores que cero y de máximo cien años.');
       return;
     }
     setGuardando(lineaId);
@@ -58,11 +58,9 @@ export function VidaRepuestos({
         cuerpo: datos.data,
       });
       alCambiar(await api(`/ordenes/${orden.id}`, resumenOrden));
-      setMensaje(
-        'Vida del repuesto guardada. Se incluirá en el próximo mantenimiento al entregar.',
-      );
+      setMensaje('Guardado. Al entregar el vehículo empieza a contar.');
     } catch (e) {
-      setMensaje(e instanceof Error ? e.message : 'No pudimos guardar la vida del repuesto.');
+      setMensaje(e instanceof Error ? e.message : 'No pudimos guardar el cambio.');
     } finally {
       setGuardando(null);
     }
@@ -71,10 +69,11 @@ export function VidaRepuestos({
   if (!vidas.length && !mensaje) return null;
   return (
     <section className="flex flex-col gap-4 rounded-xl bg-card p-5">
-      <h2 className="font-heading text-xl font-semibold">Vida de los repuestos que instalaste</h2>
+      <h2 className="font-heading text-xl font-semibold">¿Cada cuánto se cambia lo que pusiste?</h2>
       <p className="text-sm text-muted-foreground">
-        Viene sugerida del catálogo. Ajusta según lo que pusiste: por km, tiempo o lo que llegue
-        primero. Deja ambos vacíos si no se cambia por uso. Guarda antes de confirmar el pago.
+        El número que ves es una sugerencia. Escribe el de la pieza que pusiste: por km, por tiempo
+        o ambos, y cuenta lo que llegue primero. Con eso se le avisa al cliente. Guarda antes de
+        confirmar el pago.
       </p>
       {vidas.map((v) => (
         <form
@@ -83,14 +82,19 @@ export function VidaRepuestos({
           className="flex flex-col gap-3 border-t pt-3"
         >
           <h3 className="font-medium">{v.descripcion}</h3>
+          {v.vidaKm === null && v.vidaTiempo === null && (
+            <p className="text-sm text-muted-foreground">
+              Sin km ni tiempo no se le avisará al cliente cuándo cambiarla.
+            </p>
+          )}
           <fieldset
             disabled={!editable || guardando !== null}
             className="flex flex-wrap items-end gap-3 disabled:opacity-60"
           >
             <CamposVida vida={v} />
             {editable && (
-              <Button type="submit">
-                {guardando === v.lineaId ? 'Guardando…' : 'Guardar vida'}
+              <Button type="submit" className="h-12 px-6 text-base">
+                {guardando === v.lineaId ? 'Guardando…' : 'Guardar'}
               </Button>
             )}
           </fieldset>

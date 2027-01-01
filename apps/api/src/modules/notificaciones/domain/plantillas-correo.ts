@@ -37,8 +37,9 @@ export const PLANTILLAS_CORREO: Record<ClavePlantillaCorreo, Definicion> = {
   esperaRepuesto: {
     nombre: 'En espera de repuesto',
     orden: true,
-    asunto: 'Estamos consiguiendo un repuesto',
-    cuerpo: 'Tu vehículo {{placa}} espera un repuesto que aprobaste. Te avisamos apenas llegue.',
+    asunto: 'Tu vehículo espera un repuesto',
+    cuerpo:
+      'Tu vehículo {{placa}} espera un repuesto que aprobaste. Si lo traes tú, entrégalo en el taller.',
   },
   ordenCancelada: {
     nombre: 'Orden cancelada',
@@ -92,7 +93,7 @@ export const PLANTILLAS_CORREO: Record<ClavePlantillaCorreo, Definicion> = {
     orden: true,
     asunto: 'Gracias por confiar en {{taller}}',
     cuerpo:
-      'Entregamos tu vehículo {{placa}}. Tu recibo de la orden {{numeroOrden}} por {{total}} está en el historial de la orden, con el detalle de la garantía. No es factura electrónica.',
+      'Entregamos tu vehículo {{placa}}. Abre el enlace para ver tu recibo de la orden {{numeroOrden}} por {{total}}, con el detalle de la garantía. No es factura electrónica.',
   },
   mantenimiento: {
     nombre: 'Cambio de repuesto',

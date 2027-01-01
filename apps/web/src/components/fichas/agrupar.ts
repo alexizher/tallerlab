@@ -1,4 +1,4 @@
-import type { FichaTecnica } from '@tallerlab/contracts';
+import type { FichaResumen, FichaTecnica } from '@tallerlab/contracts';
 
 type Dato = FichaTecnica['datos'][number];
 type Tarea = FichaTecnica['mantenimiento'][number];
@@ -10,12 +10,15 @@ export const ORDEN_GRUPOS = [
   'Válvulas',
   'Llantas',
   'Transmisión y cadena',
+  'Caja',
   'Frenos',
+  'Dirección',
   'Carburación e inyección',
   'Motor',
   'Suspensión',
   'Eléctrico',
   'Refrigeración',
+  'Aire acondicionado',
   'Capacidades',
 ];
 
@@ -29,20 +32,38 @@ export function porGrupo(datos: readonly Dato[]): [string, Dato[]][] {
   return [...grupos].sort(([a], [b]) => lugar(a) - lugar(b));
 }
 
+/** Marcas en orden alfabético, cada una con sus modelos. */
+export function porMarca(fichas: readonly FichaResumen[]): [string, FichaResumen[]][] {
+  const grupos = new Map<string, FichaResumen[]>();
+  for (const f of fichas) grupos.set(f.marca, [...(grupos.get(f.marca) ?? []), f]);
+  return [...grupos]
+    .map(([marca, modelos]): [string, FichaResumen[]] => [
+      marca,
+      modelos.toSorted((a, b) => a.modelo.localeCompare(b.modelo, 'es', { numeric: true })),
+    ])
+    .sort(([a], [b]) => a.localeCompare(b, 'es'));
+}
+
 export function porKilometraje(tareas: readonly Tarea[]): [number, Tarea[]][] {
   const grupos = new Map<number, Tarea[]>();
   for (const t of tareas) grupos.set(t.cadaKm, [...(grupos.get(t.cadaKm) ?? []), t]);
   return [...grupos].sort(([a], [b]) => a - b);
 }
 
-/** "Manual de taller, pág. 12" o el dominio de la página web. */
+/** El manual o el sitio web, sin la página. */
+export function nombreFuente(fuente: Dato['fuente']): string {
+  return 'url' in fuente
+    ? new URL(fuente.url).hostname.replace(/^www\./, '')
+    : fuente.archivo.replace(/\.pdf$/i, '');
+}
+
+/** "Manual de taller, pág. 12" o el dominio de la página web, con la página si es un PDF. */
 export function textoFuente(fuente: Dato['fuente']): string {
-  if ('url' in fuente) return new URL(fuente.url).hostname.replace(/^www\./, '');
-  const archivo = fuente.archivo.replace(/\.pdf$/i, '');
-  return `${archivo}, pág. ${fuente.pagina}`;
+  const nombre = nombreFuente(fuente);
+  return fuente.pagina ? `${nombre}, pág. ${fuente.pagina}` : nombre;
 }
 
 /** En la tabla del manual, lo que se cambia pesa más que lo que solo se revisa. */
 export function esCambio(tarea: string): boolean {
-  return /\bcambiar\b|\breemplazar\b/i.test(tarea);
+  return /\bcambiar\b|\breemplazar\b|\bprimer cambio\b/i.test(tarea);
 }

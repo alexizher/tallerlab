@@ -65,6 +65,7 @@ describe('CorregirPropuesta.editar', () => {
     guardarComprobante: vi.fn<PropuestaRepositorio['guardarComprobante']>(),
     guardarAnticipo: vi.fn<PropuestaRepositorio['guardarAnticipo']>(),
     guardarCancelacion: vi.fn<PropuestaRepositorio['guardarCancelacion']>(),
+    guardarPiezaRecibida: vi.fn<PropuestaRepositorio['guardarPiezaRecibida']>(),
   };
   const caso = new CorregirPropuesta(ordenes, propuestas, new AlmacenEnMemoria());
   beforeEach(() => {
@@ -78,7 +79,7 @@ describe('CorregirPropuesta.editar', () => {
       }),
     );
     propuestas.buscar.mockResolvedValue({ propuesta: propuesta(), propietarioId: 'cliente' });
-    propuestas.guardarEdicion.mockResolvedValue(undefined);
+    propuestas.guardarEdicion.mockResolvedValue([]);
   });
   it('permite al asignado, rechaza a otro mecánico y a recepción', async () => {
     expect((await caso.editar(actor, 'p1', cambios)).ok).toBe(true);

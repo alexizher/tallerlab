@@ -93,7 +93,7 @@ export function InicioRecepcion() {
         <button
           type="button"
           onClick={() => setSeleccion(null)}
-          className="self-start text-sm text-primary underline"
+          className="min-h-11 self-start text-sm text-primary underline md:min-h-0"
         >
           Volver a escoger el vehículo
         </button>

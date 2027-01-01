@@ -1,4 +1,6 @@
 import { Button } from '@/components/ui/button';
+import { DatosContacto } from './datos-contacto';
+import { DatosTarjeta } from './datos-tarjeta';
 import { fechaLarga, pesos, type Configuracion } from './esquemas';
 
 const ENTRADA = 'h-9 rounded-md border bg-transparent px-3';
@@ -70,66 +72,11 @@ function DatosPersonales() {
   );
 }
 
-function DatosTarjeta() {
-  return (
-    <fieldset className="grid gap-4 rounded-lg border p-4">
-      <legend className="px-1 text-sm font-semibold">Datos de tarjeta, cifrados por PagoSim</legend>
-      <label className="grid gap-1 text-sm">
-        Titular
-        <input required data-pagosim="card[name]" autoComplete="cc-name" className={ENTRADA} />
-      </label>
-      <label className="grid gap-1 text-sm">
-        Número
-        <input
-          required
-          data-pagosim="card[number]"
-          inputMode="numeric"
-          autoComplete="cc-number"
-          className={ENTRADA}
-        />
-      </label>
-      <div className="grid grid-cols-3 gap-3">
-        <label className="grid gap-1 text-sm">
-          Mes
-          <input
-            required
-            data-pagosim="card[exp_month]"
-            inputMode="numeric"
-            autoComplete="cc-exp-month"
-            placeholder="MM"
-            className={ENTRADA}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          Año
-          <input
-            required
-            data-pagosim="card[exp_year]"
-            inputMode="numeric"
-            autoComplete="cc-exp-year"
-            placeholder="AAAA"
-            className={ENTRADA}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          CVC
-          <input
-            required
-            data-pagosim="card[cvc]"
-            inputMode="numeric"
-            autoComplete="cc-csc"
-            className={ENTRADA}
-          />
-        </label>
-      </div>
-    </fieldset>
-  );
-}
-
 export function FormularioPago({ config, ocupado, onEnviar }: Props) {
   return (
     <form className="grid gap-4" onSubmit={onEnviar}>
       <DatosPersonales />
+      <DatosContacto />
       {config.proveedor === 'pagosim' ? (
         <DatosTarjeta />
       ) : (
@@ -138,7 +85,8 @@ export function FormularioPago({ config, ocupado, onEnviar }: Props) {
         </p>
       )}
       <p className="rounded-lg bg-muted p-3 text-sm">
-        Se cobrará hoy <strong>{pesos(config.valorCop)}</strong>. La cobertura pagada irá del{' '}
+        Se cobrará hoy <strong>{pesos(config.valorCop)}</strong> por el taller{' '}
+        <strong>{config.taller.nombre}</strong>. La cobertura pagada irá del{' '}
         {fechaLarga(config.periodoInicioSiguiente)} al {fechaLarga(config.periodoFinSiguiente)}.
       </p>
       <label className="flex items-start gap-2 text-sm">

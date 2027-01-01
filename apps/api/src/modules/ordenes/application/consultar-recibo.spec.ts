@@ -27,6 +27,7 @@ const recibo: ReciboOrden = {
   pagos: [],
   entregadoPor: null,
   repuestos: [],
+  regresos: [],
 };
 
 const actor: UsuarioAutenticado = { id: 'u1', rol: 'ADMIN', tallerId: 't1' };

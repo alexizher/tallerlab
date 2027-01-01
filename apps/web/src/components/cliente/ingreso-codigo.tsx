@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Campo } from '@/components/configuracion/campo';
 import { Button } from '@/components/ui/button';
 import { ErrorApi } from '@/lib/api';
-import { destinoTrasEntrar } from '@/lib/reserva-pendiente';
+import { destinoTrasEntrar } from '@/lib/destino-tras-entrar';
 import { useSesion } from '@/lib/sesion';
 
 export function IngresoCodigo() {

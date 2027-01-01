@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { esCambio, porGrupo, porKilometraje, textoFuente } from './agrupar';
+import { esCambio, porGrupo, porKilometraje, porMarca, textoFuente } from './agrupar';
 
 const fuente = { archivo: 'NS 160.pdf', pagina: 12 };
 
@@ -24,6 +24,21 @@ describe('ficha técnica en pantalla', () => {
     expect(grupos.map(([km, ts]) => [km, ts.map((x) => x.tarea)])).toEqual([
       [1000, ['a']],
       [6000, ['b', 'c']],
+    ]);
+  });
+  it('ordena marcas y modelos, con los números por valor', () => {
+    const f = (marca: string, modelo: string) => ({
+      tipo: 'MOTO' as const,
+      id: modelo,
+      marca,
+      modelo,
+      variantes: [],
+      conPlan: true,
+    });
+    const grupos = porMarca([f('Lumbre', 'GN 125'), f('Rodar', 'V15'), f('Rodar', 'Faena DC 100')]);
+    expect(grupos.map(([m, xs]) => [m, xs.map((x) => x.modelo)])).toEqual([
+      ['Lumbre', ['GN 125']],
+      ['Rodar', ['Faena DC 100', 'V15']],
     ]);
   });
   it('cita la página del manual o el sitio web', () => {

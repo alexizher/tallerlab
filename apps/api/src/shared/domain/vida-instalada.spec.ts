@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diasVida, proximoCambio, promedioVisitas } from './vida-instalada.js';
+import { diasVida, cuandoVuelve, proximoCambio, promedioVisitas } from './vida-instalada.js';
 
 describe('vida de un repuesto instalado', () => {
   it('meses y años respetan el calendario y ajustan el último día de mes', () => {
@@ -34,5 +34,33 @@ describe('vida de un repuesto instalado', () => {
         { kmIngreso: 1000, creadaEn: new Date('2026-01-01') },
       ]),
     ).toBeNull();
+  });
+});
+
+describe('cuándo vuelve por un servicio', () => {
+  const plazo = {
+    kmInstalacion: 40_000,
+    vidaKm: null,
+    vidaTiempo: 45,
+    vidaUnidad: 'DIAS',
+  } as const;
+
+  it('dice el plazo y si va incluido', () => {
+    expect(cuandoVuelve('Alineación', plazo, true)).toBe(
+      'Alineación: vuelve en 45 días, sin costo',
+    );
+    expect(
+      cuandoVuelve('Alineación', { ...plazo, vidaTiempo: 1, vidaUnidad: 'MESES' }, false),
+    ).toBe('Alineación: vuelve en 1 mes');
+  });
+
+  it('con tiempo y km vale lo que llegue primero', () => {
+    expect(cuandoVuelve('Alineación', { ...plazo, vidaKm: 5_000 }, true)).toBe(
+      'Alineación: vuelve en 45 días o a los 45.000 km, lo que llegue primero, sin costo',
+    );
+  });
+
+  it('sin plazo no dice nada', () => {
+    expect(cuandoVuelve('Lavado', { ...plazo, vidaTiempo: null }, false)).toBeNull();
   });
 });

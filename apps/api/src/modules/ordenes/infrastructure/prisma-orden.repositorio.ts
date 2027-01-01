@@ -1,8 +1,9 @@
 import { CotizacionNoConvertibleError } from '../domain/cotizacion.js';
-import { procedenciaDe } from '@tallerlab/contracts';
+import { procedenciaDe, type Pagina } from '@tallerlab/contracts';
 import type { LineaOrden } from '../domain/orden.js';
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrdenEnTablero, OrdenEntregada, ResumenOrden } from '@tallerlab/contracts';
+import { paginaCon, tramo } from '../../../shared/domain/index.js';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
 import { OutboxWriter } from '../../../shared/outbox/index.js';
 import { CalificacionBaja, type Encuesta } from '../domain/encuesta.js';
@@ -18,9 +19,6 @@ import {
   ReservaYaRecibidaError,
 } from '../domain/puertos.js';
 import { ContextoTaller } from '../../../shared/infrastructure/taller/contexto-taller.js';
-
-/** Tope del historial: más que eso se busca acortando el rango o por placa. */
-const MAX_ENTREGADAS = 200;
 
 /** Nombre del servicio: la mano de obra del paquete, o la falla que reportó el cliente. */
 const servicioDe = (o: {
@@ -281,14 +279,17 @@ export class PrismaOrdenRepositorio implements OrdenRepositorio {
     desde: Date;
     hasta: Date;
     placa?: string | undefined;
-  }): Promise<OrdenEntregada[]> {
+    pagina: number;
+  }): Promise<Pagina<OrdenEntregada>> {
     const placa = filtro.placa?.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    const filas = await this.prisma.orden.findMany({
-      where: {
-        estado: 'ENTREGADA',
-        entregadaEn: { gte: filtro.desde, lt: filtro.hasta },
-        ...(placa ? { moto: { placa: { contains: placa } } } : {}),
-      },
+    const where: Prisma.OrdenWhereInput = {
+      estado: 'ENTREGADA',
+      entregadaEn: { gte: filtro.desde, lt: filtro.hasta },
+      ...(placa ? { moto: { placa: { contains: placa } } } : {}),
+    };
+    const total = await this.prisma.orden.count({ where });
+    const ordenes = await this.prisma.orden.findMany({
+      where,
       include: {
         moto: { select: { placa: true } },
         mecanico: { select: { email: true, nombre: true } },
@@ -302,10 +303,10 @@ export class PrismaOrdenRepositorio implements OrdenRepositorio {
           },
         },
       },
-      orderBy: { entregadaEn: 'desc' },
-      take: MAX_ENTREGADAS,
+      orderBy: [{ entregadaEn: 'desc' }, { id: 'desc' }],
+      ...tramo(filtro.pagina),
     });
-    return filas.map((f) => ({
+    const filas = ordenes.map((f) => ({
       id: f.id,
       numero: f.numero,
       estado: f.estado,
@@ -316,6 +317,7 @@ export class PrismaOrdenRepositorio implements OrdenRepositorio {
       entregadaEn: (f.entregadaEn ?? f.actualizadaEn).toISOString(),
       total: f.lineas.reduce((suma, l) => suma + Number(l.cantidad) * Number(l.precioUnitario), 0),
     }));
+    return paginaCon(filas, filtro.pagina, total);
   }
 
   async archivo(id: string, cual: 'firma' | number): Promise<string | null> {

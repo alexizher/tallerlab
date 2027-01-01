@@ -189,7 +189,7 @@ describe('Pago y entrega (integración)', () => {
         JSON.stringify({
           procedencia: 'COMPRADO_FUERA',
           descripcion: 'Filtro externo',
-          marca: 'Bosch',
+          marca: 'Chispal',
           cantidad: 1,
           precioUnitario: 10000,
           motivo: 'Se consiguió en un almacén vecino',
@@ -228,7 +228,7 @@ describe('Pago y entrega (integración)', () => {
         }),
         expect.objectContaining({
           nombre: 'Filtro externo',
-          marca: 'Bosch',
+          marca: 'Chispal',
           procedencia: 'COMPRADO_FUERA',
           garantiaHasta: expect.any(String),
           proximoCambio: expect.stringContaining('10 días'),
@@ -257,6 +257,143 @@ describe('Pago y entrega (integración)', () => {
       ]),
     );
     expect(avisos).toHaveLength(2);
+  });
+
+  describe('volver por un servicio', () => {
+    const servicio = () =>
+      prisma.lineaOrden.findFirstOrThrow({ where: { ordenId, tipo: 'MANO_OBRA' } });
+    const guardar = (lineaId: string, cuerpo: object, token = meca.token) =>
+      http()
+        .put(`/ordenes/${ordenId}/servicios/${lineaId}/regreso`)
+        .set('Authorization', token)
+        .send({
+          version: 0,
+          vidaKm: null,
+          vidaTiempo: 45,
+          vidaUnidad: 'DIAS',
+          sinCosto: true,
+          ...cuerpo,
+        });
+    const pendientes = async (motoId: string) =>
+      (
+        await http()
+          .get(`/motos/${motoId}/regresos`)
+          .set('Authorization', recepcion.token)
+          .expect(200)
+      ).body;
+
+    beforeEach(() =>
+      prisma.orden.update({ where: { id: ordenId }, data: { mecanicoId: meca.id } }),
+    );
+
+    it('queda pendiente al entregar, sale en el recibo y se cierra una sola vez', async () => {
+      const { motoId, numero } = await prisma.orden.findUniqueOrThrow({ where: { id: ordenId } });
+      const { id } = await servicio();
+      await guardar(id, {}).expect(204);
+      const lista = await http()
+        .get(`/ordenes/${ordenId}/servicios/regreso`)
+        .set('Authorization', meca.token)
+        .expect(200);
+      expect(lista.body).toEqual([
+        {
+          lineaId: id,
+          descripcion: 'General',
+          vidaKm: null,
+          vidaTiempo: 45,
+          vidaUnidad: 'DIAS',
+          sinCosto: true,
+        },
+      ]);
+      expect(await pendientes(motoId)).toEqual([]);
+
+      await pagar(1).expect(201);
+      await entregar(2).expect(201);
+      expect(await pendientes(motoId)).toEqual([
+        {
+          lineaId: id,
+          descripcion: 'General',
+          ordenNumero: numero,
+          sinCosto: true,
+          km: null,
+          fecha: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        },
+      ]);
+      const recibo = await http()
+        .get(`/ordenes/${ordenId}/recibo`)
+        .set('Authorization', ana.token)
+        .expect(200);
+      expect(recibo.body.regresos).toEqual(['General: vuelve en 45 días, sin costo']);
+
+      const hecho = (token: string) =>
+        http().post(`/motos/${motoId}/regresos/${id}/hecho`).set('Authorization', token);
+      await hecho(ana.token).expect(403);
+      // La orden ya se entregó: el mecánico no tiene este vehículo a cargo.
+      await hecho(meca.token).expect(403);
+      await prisma.orden.create({
+        data: {
+          tallerId,
+          numero: numeroOrden(),
+          motoId,
+          mecanicoId: meca.id,
+          estado: 'EN_DIAGNOSTICO',
+          kmIngreso: 10_000,
+          gasolinaIngreso: 50,
+          firmaIngresoKey: 'f',
+        },
+      });
+      await hecho(meca.token).expect(204);
+      await hecho(recepcion.token).expect(404);
+      const registro = await prisma.auditoria.findMany({ where: { accion: 'REGRESO_HECHO' } });
+      expect(registro).toEqual([expect.objectContaining({ usuarioId: meca.id, entidadId: id })]);
+      expect(await pendientes(motoId)).toEqual([]);
+    });
+
+    it('se cierra solo cuando se entrega otra vez el mismo servicio', async () => {
+      const { motoId } = await prisma.orden.findUniqueOrThrow({ where: { id: ordenId } });
+      await prisma.orden.create({
+        data: {
+          tallerId,
+          numero: numeroOrden(),
+          motoId,
+          estado: 'ENTREGADA',
+          entregadaEn: new Date(),
+          kmIngreso: 10_000,
+          gasolinaIngreso: 50,
+          firmaIngresoKey: 'f',
+          lineas: {
+            create: ['general', 'Alineación'].map((descripcion) => ({
+              tallerId,
+              tipo: 'MANO_OBRA' as const,
+              descripcion,
+              cantidad: 1,
+              precioUnitario: 1,
+              origen: 'PAQUETE' as const,
+              vidaDefinida: true,
+              vidaKm: 5_000,
+            })),
+          },
+        },
+      });
+      expect(await pendientes(motoId)).toHaveLength(2);
+      await pagar(0).expect(201);
+      await entregar(1).expect(201);
+      expect(await pendientes(motoId)).toEqual([
+        expect.objectContaining({ descripcion: 'Alineación', km: 15_000, fecha: null }),
+      ]);
+    });
+
+    it('valida el plazo, la línea, el rol y que la orden siga abierta', async () => {
+      const { id } = await servicio();
+      const repuesto = await prisma.lineaOrden.findFirstOrThrow({
+        where: { ordenId, tipo: 'REPUESTO' },
+      });
+      await guardar(id, { vidaTiempo: null }).expect(400);
+      await guardar(repuesto.id, {}).expect(404);
+      await guardar(id, {}, recepcion.token).expect(403);
+      await guardar(id, { version: 9 }).expect(409);
+      await pagar(0).expect(201);
+      await guardar(id, { version: 1 }).expect(409);
+    });
   });
 
   describe('vida del repuesto instalado', () => {
@@ -406,6 +543,38 @@ describe('Pago y entrega (integración)', () => {
         .expect(404);
     });
 
+    it('el aceite nuevo reemplaza al anterior aunque cambie la marca, y deja lo demás', async () => {
+      const { motoId } = await prisma.orden.findUniqueOrThrow({ where: { id: ordenId } });
+      const poner = (descripcion: string) =>
+        prisma.repuestoInstalado.create({
+          data: {
+            tallerId,
+            motoId,
+            ordenId,
+            descripcion,
+            kmInstalacion: 9_900,
+            instaladoEn: new Date('2026-01-01'),
+            vidaKm: 2_500,
+          },
+        });
+      await poner('Lubrio 5100 15W50');
+      await poner('Filtro de aceite');
+      await poner('Aceite de transmisión');
+
+      await pagar(0).expect(201);
+      await entregar(1).expect(201);
+
+      const vigentes = await prisma.repuestoInstalado.findMany({
+        where: { motoId, reemplazadoEn: null },
+        orderBy: { descripcion: 'asc' },
+      });
+      expect(vigentes.map((v) => v.descripcion)).toEqual([
+        'Aceite',
+        'Aceite de transmisión',
+        'Filtro de aceite',
+      ]);
+    });
+
     it('sin vida no programa un mantenimiento', async () => {
       await pagar(0).expect(201);
       await entregar(1).expect(201);
@@ -466,6 +635,26 @@ describe('Pago y entrega (integración)', () => {
     expect((await prisma.outbox.findMany()).map((e) => e.tipo)).toContain(
       'ordenes.pago_registrado',
     );
+  });
+
+  it('guarda la referencia de la transferencia y la muestra en el recibo', async () => {
+    await subir(imagen).expect(204);
+    const cobrar = (cuerpo: object) =>
+      http()
+        .post(`/ordenes/${ordenId}/pago`)
+        .set('Authorization', recepcion.token)
+        .send({ version: 0, ...cuerpo });
+    await cobrar({ metodo: 'EFECTIVO', referencia: 'M12345-9' }).expect(400);
+    await cobrar({ metodo: 'BREB', referencia: '<b>x</b>' }).expect(400);
+
+    await cobrar({ metodo: 'BREB', referencia: ' M12345-9 ' }).expect(201);
+    await entregar(1).expect(201);
+
+    const { body } = await http()
+      .get(`/ordenes/${ordenId}/recibo`)
+      .set('Authorization', ana.token)
+      .expect(200);
+    expect(body.pagos).toEqual([expect.objectContaining({ referencia: 'M12345-9' })]);
   });
 
   it('no registra un pago Bre-B sin comprobante del cliente', async () => {

@@ -173,6 +173,7 @@ model Taller {
   cobros                Cobro[]
   periodosPagados       PeriodoPagado[]
   avisosSuscripcion     AvisoSuscripcion[]
+  avisosRenovacion      AvisoRenovacion[]
   membresias            Membresia[]
   clientes              Cliente[]
   motos                 Moto[]
@@ -187,6 +188,8 @@ model Taller {
   lineasOrden           LineaOrden[]
   propuestas            PropuestaRepuesto[]
   evidencias            Evidencia[]
+  fotosInstalacion      FotoInstalacion[]
+  codigosRepuesto       CodigoRepuesto[]
   historialesOrden      HistorialEstadoOrden[]
   pagos                 Pago[]
   tarifasComision       TarifaComision[]
@@ -230,12 +233,16 @@ model PerfilCobro {
   tokenCifrado     String            @map("token_cifrado")
   marca            String?
   ultimosCuatro    String?           @map("ultimos_cuatro") @db.VarChar(4)
+  /// Mes de vencimiento, AAAA-MM. Null en los perfiles anteriores a este dato.
+  tarjetaVence     String?           @map("tarjeta_vence") @db.VarChar(7)
   nombre           String
   apellido         String
   email            String
   tipoDocumento    String            @map("tipo_documento")
   documentoCifrado String            @map("documento_cifrado")
   ipCifrada        String?           @map("ip_cifrada")
+  /// JSON con dirección, departamento, ciudad, celular y teléfono.
+  contactoCifrado  String?           @map("contacto_cifrado")
   estado           EstadoPerfilCobro @default(ACTIVO)
   renovacionAuto   Boolean           @default(true) @map("renovacion_auto")
   creadoEn         DateTime          @default(now()) @map("creado_en")
@@ -351,8 +358,22 @@ model Usuario {
   codigosOtp            CodigoOtp[]
   refreshTokens         RefreshToken[]
   enlacesClave          EnlaceClave[]
+  sesionesPlataforma    SesionPlataforma[]
 
   @@map("usuario")
+}
+
+/// Sesión abierta en el panel de plataforma. Cerrarla borra la fila.
+model SesionPlataforma {
+  id        String   @id @db.Uuid
+  usuarioId String   @map("usuario_id") @db.Uuid
+  expiraEn  DateTime @map("expira_en")
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("sesion_plataforma")
 }
 
 /// Enlace de un solo uso para que alguien del personal ponga su contraseña.
@@ -624,34 +645,66 @@ model ChecklistIngreso {
 }
 
 model LineaOrden {
-  mecanicoId     String?              @map("mecanico_id") @db.Uuid
-  mecanico       Usuario?             @relation("MecanicoLinea", fields: [mecanicoId], references: [id], onDelete: SetNull)
-  procedencia    ProcedenciaRepuesto?
-  marca          String?
-  vidaDefinida   Boolean              @default(false) @map("vida_definida")
-  vidaKm         Int?                 @map("vida_km")
-  vidaTiempo     Int?                 @map("vida_tiempo")
-  vidaUnidad     String               @default("DIAS") @map("vida_unidad")
-  id             String               @id @default(uuid()) @db.Uuid
-  tallerId       String               @map("taller_id") @db.Uuid
-  ordenId        String               @map("orden_id") @db.Uuid
-  propuestaId    String?              @unique @map("propuesta_id") @db.Uuid
-  tipo           TipoLinea
-  repuestoId     String?              @map("repuesto_id") @db.Uuid
-  descripcion    String
-  cantidad       Decimal              @db.Decimal(10, 2)
-  precioUnitario Decimal              @map("precio_unitario") @db.Decimal(12, 2)
-  origen         OrigenLinea
+  mecanicoId       String?              @map("mecanico_id") @db.Uuid
+  mecanico         Usuario?             @relation("MecanicoLinea", fields: [mecanicoId], references: [id], onDelete: SetNull)
+  procedencia      ProcedenciaRepuesto?
+  marca            String?
+  vidaDefinida     Boolean              @default(false) @map("vida_definida")
+  vidaKm           Int?                 @map("vida_km")
+  vidaTiempo       Int?                 @map("vida_tiempo")
+  vidaUnidad       String               @default("DIAS") @map("vida_unidad")
+  /// La próxima visita por este servicio ya va incluida en lo que se pagó.
+  regresoSinCosto  Boolean              @default(false) @map("regreso_sin_costo")
+  /// Cuándo se cumplió o se descartó ese regreso.
+  regresoCerradoEn DateTime?            @map("regreso_cerrado_en")
+  id               String               @id @default(uuid()) @db.Uuid
+  tallerId         String               @map("taller_id") @db.Uuid
+  ordenId          String               @map("orden_id") @db.Uuid
+  propuestaId      String?              @unique @map("propuesta_id") @db.Uuid
+  tipo             TipoLinea
+  repuestoId       String?              @map("repuesto_id") @db.Uuid
+  descripcion      String
+  cantidad         Decimal              @db.Decimal(10, 2)
+  precioUnitario   Decimal              @map("precio_unitario") @db.Decimal(12, 2)
+  origen           OrigenLinea
 
   orden     Orden              @relation(fields: [ordenId], references: [id])
   repuesto  Repuesto?          @relation(fields: [repuestoId], references: [id])
   propuesta PropuestaRepuesto? @relation(fields: [propuestaId], references: [id], onDelete: SetNull)
+
+  fotosInstalacion FotoInstalacion[]
+  instalados       RepuestoInstalado[]
 
   taller Taller @relation(fields: [tallerId], references: [id])
 
   @@index([tallerId])
   @@index([ordenId])
   @@map("linea_orden")
+}
+
+enum MomentoFoto {
+  RETIRADA
+  NUEVA
+}
+
+/// Pieza retirada y pieza nueva al instalar un repuesto. Fijas desde que se entrega la moto.
+model FotoInstalacion {
+  id           String      @id @default(uuid()) @db.Uuid
+  tallerId     String      @map("taller_id") @db.Uuid
+  lineaOrdenId String      @map("linea_orden_id") @db.Uuid
+  momento      MomentoFoto
+  keyR2        String      @map("key_r2")
+  mime         String
+  bytes        Int
+  creadaPor    String      @map("creada_por") @db.Uuid
+  creadaEn     DateTime    @default(now()) @map("creada_en")
+
+  lineaOrden LineaOrden @relation(fields: [lineaOrdenId], references: [id], onDelete: Cascade)
+  taller     Taller     @relation(fields: [tallerId], references: [id])
+
+  @@unique([lineaOrdenId, momento])
+  @@index([tallerId])
+  @@map("foto_instalacion")
 }
 
 model PropuestaRepuesto {
@@ -680,6 +733,9 @@ model PropuestaRepuesto {
   requierePagoAnticipado Boolean              @default(false) @map("requiere_pago_anticipado")
   /// Comprobante del anticipo que sube el cliente.
   comprobanteKey         String?              @map("comprobante_key")
+  /// Cuándo llegó al taller la pieza que trae el cliente, y quién la recibió.
+  piezaEntregadaEn       DateTime?            @map("pieza_entregada_en")
+  piezaRecibidaPor       String?              @map("pieza_recibida_por") @db.Uuid
   creadaEn               DateTime             @default(now()) @map("creada_en")
 
   orden      Orden       @relation(fields: [ordenId], references: [id])
@@ -734,11 +790,28 @@ model Repuesto {
   propuestas  PropuestaRepuesto[]
   movimientos MovimientoInventario[]
   instalados  RepuestoInstalado[]
+  codigos     CodigoRepuesto[]
 
   taller Taller @relation(fields: [tallerId], references: [id])
 
   @@unique([tallerId, sku])
   @@map("repuesto")
+}
+
+/// Otro código de barras del mismo repuesto: el SKU no se repite aquí.
+model CodigoRepuesto {
+  id         String   @id @default(uuid()) @db.Uuid
+  tallerId   String   @map("taller_id") @db.Uuid
+  repuestoId String   @map("repuesto_id") @db.Uuid
+  codigo     String
+  creadoEn   DateTime @default(now()) @map("creado_en")
+
+  repuesto Repuesto @relation(fields: [repuestoId], references: [id], onDelete: Cascade)
+  taller   Taller   @relation(fields: [tallerId], references: [id])
+
+  @@unique([tallerId, codigo])
+  @@index([repuestoId])
+  @@map("codigo_repuesto")
 }
 
 model MovimientoInventario {
@@ -797,19 +870,22 @@ model RepuestoInstalado {
   motoId        String               @map("moto_id") @db.Uuid
   repuestoId    String?              @map("repuesto_id") @db.Uuid
   ordenId       String               @map("orden_id") @db.Uuid
+  lineaOrdenId  String?              @map("linea_orden_id") @db.Uuid
   kmInstalacion Int                  @map("km_instalacion")
   instaladoEn   DateTime             @map("instalado_en")
   garantiaHasta DateTime?            @map("garantia_hasta") @db.Date
   reemplazadoEn DateTime?            @map("reemplazado_en")
 
-  moto     Moto      @relation(fields: [motoId], references: [id])
-  repuesto Repuesto? @relation(fields: [repuestoId], references: [id], onDelete: Restrict)
-  orden    Orden     @relation(fields: [ordenId], references: [id])
+  moto       Moto        @relation(fields: [motoId], references: [id])
+  repuesto   Repuesto?   @relation(fields: [repuestoId], references: [id], onDelete: Restrict)
+  orden      Orden       @relation(fields: [ordenId], references: [id])
+  lineaOrden LineaOrden? @relation(fields: [lineaOrdenId], references: [id], onDelete: SetNull)
 
   taller Taller @relation(fields: [tallerId], references: [id])
 
   @@index([tallerId])
   @@index([motoId])
+  @@index([lineaOrdenId])
   @@map("repuesto_instalado")
 }
 
@@ -823,6 +899,8 @@ model Pago {
   /// Anticipo de una propuesta; único para que no se cobre dos veces.
   propuestaId    String?    @unique @map("propuesta_id") @db.Uuid
   comprobanteKey String?    @map("comprobante_key")
+  /// Bre-B: referencia de la transferencia en el banco del taller.
+  referencia     String?
   /// Solo en DEVOLUCION: por qué se devolvió o a quién se entregó.
   nota           String?
   registradoPor  String     @map("registrado_por") @db.Uuid
@@ -871,6 +949,9 @@ model ConfiguracionTaller {
   logoKey         String?            @map("logo_key")
   colorPrimario   String?            @map("color_primario")
   colorSecundario String?            @map("color_secundario")
+  /// Textos propios de la pantalla de ingreso del personal.
+  ingresoTitulo   String?            @map("ingreso_titulo") @db.VarChar(50)
+  ingresoTexto    String?            @map("ingreso_texto") @db.VarChar(140)
   banco           String?
   direccion       String?
   /// Celular del taller para el botón de WhatsApp de la vitrina, sin +57.
@@ -883,6 +964,8 @@ model ConfiguracionTaller {
   longitud        Float?
   /// Siete entradas (domingo=0): { dia, abre: "HH:MM", cierra: "HH:MM" } o { dia, cerrado: true }.
   horario         Json?
+  /// Primeros pasos que la administración descartó (ver PASOS_TALLER en contratos).
+  pasosOmitidos   String[]           @default([]) @map("pasos_omitidos")
   actualizadaEn   DateTime           @default(now()) @updatedAt @map("actualizada_en")
 
   taller Taller @relation(fields: [tallerId], references: [id])
@@ -1003,6 +1086,8 @@ model RegistroPendiente {
   nit          String?
   vehiculos    VehiculosAtendidos @default(MOTOS)
   nombreAdmin  String             @map("nombre_admin")
+  /// Celular del taller; pasa a su configuración al confirmar.
+  whatsapp     String?
   hashPassword String             @map("hash_password")
   hashCodigo   String             @map("hash_codigo")
   intentos     Int                @default(0)
@@ -1110,6 +1195,21 @@ model AvisoSuscripcion {
   @@map("aviso_suscripcion")
 }
 
+/// Marca de los recordatorios de renovación: uno por fecha anunciada, tipo y canal.
+model AvisoRenovacion {
+  tallerId  String   @map("taller_id") @db.Uuid
+  /// Día del cobro o del fin que se anunció: si se aplaza, se vuelve a avisar.
+  fecha     DateTime
+  tipo      String
+  canal     String
+  enviadoEn DateTime @default(now()) @map("enviado_en")
+
+  taller Taller @relation(fields: [tallerId], references: [id], onDelete: Cascade)
+
+  @@id([tallerId, fecha, tipo, canal])
+  @@map("aviso_renovacion")
+}
+
 /// Tareas que corren una vez al día: la fila del día evita correrlas dos veces.
 model TareaDiaria {
   nombre    String
@@ -1128,6 +1228,10 @@ model ModeloMoto {
   modelo     String
   motor      TipoMotor?
   cilindraje Int?
+  /// Los demás cilindrajes en que se vende; `cilindraje` es el más común.
+  otrosCilindrajes Int[] @default([]) @map("otros_cilindrajes")
+  /// Cuántos hay en los datos abiertos (ver docs/CATALOGO-CARROS.md): ordena las sugerencias.
+  frecuencia Int @default(0)
 
   @@unique([tipo, marca, modelo])
   @@map("modelo_moto")

@@ -89,7 +89,9 @@ orden conserva su estado. ENTREGADA y CANCELADA son finales.
   confirma un comprobante.
 - Al aprobar, la orden sigue en reparación si hay existencias suficientes. Tener justo la cantidad
   pedida es suficiente. Si no alcanza, la orden espera el repuesto.
-- La mano de obra y las piezas que trae el cliente no piden existencias.
+- La mano de obra no pide existencias.
+- Una pieza que trae el cliente deja la orden esperando el repuesto hasta que mostrador la marca
+  recibida. Si falta otra, la orden sigue esperando.
 - Corregir una propuesta aprobada exige aprobarla otra vez si sube el total o cambia la descripción.
 
 ### RN-10 Saldo
@@ -108,6 +110,8 @@ orden conserva su estado. ENTREGADA y CANCELADA son finales.
 ### RN-11 Pago y entrega
 
 - Un pago por Bre-B necesita el comprobante del cliente. Efectivo y tarjeta no.
+- La referencia de la transferencia es opcional y solo va con Bre-B: de 4 a 40 letras, números o
+  guiones.
 - El cierre cobra solo el saldo. Si los anticipos cubren la orden, queda pagada sin otro cobro.
 - Para entregar, la orden debe estar pagada y el cliente firma.
 - La entrega descuenta del inventario. Si no alcanza, no entrega ni descuenta nada.
@@ -159,7 +163,13 @@ Se evalúa en este orden y gana la primera condición que se cumpla:
 6. En los demás casos: SOLO_LECTURA.
 
 En el instante exacto en que vence la prueba o el periodo, ya no cuenta. En SOLO_LECTURA el taller
-consulta sus datos, pero no crea ni cambia nada, salvo iniciar sesión y pagar.
+consulta sus datos, pero no crea ni cambia nada, con estas excepciones:
+
+- Iniciar sesión y pagar la suscripción.
+- Terminar una orden que ya estaba abierta: avanzarla, cobrarla, recibir su comprobante y entregarla.
+- El enlace público del vehículo, con el que el cliente decide repuestos y paga.
+
+Decidir una cotización o calificar desde un enlace sí queda bloqueado.
 
 ### RN-18 Reintentos de cobro
 
@@ -167,6 +177,10 @@ consulta sus datos, pero no crea ni cambia nada, salvo iniciar sesión y pagar.
 - Si el primer cobro falla, se repite 1 día después. Si falla el segundo, 3 días después.
 - Al tercer fallo no hay más intentos y el pago queda en mora.
 - Un cobro resuelto no cambia de resultado.
+- La prueba y la gratuidad vigentes aplazan el cobro automático.
+- Un pago manual rechazado no cuenta como intento de la renovación.
+- Mientras haya un pago pendiente no se hace otro cobro.
+- Una renovación tardía empieza el día del cobro: no cobra días que ya pasaron.
 
 ### RN-19 Portada
 
@@ -180,3 +194,75 @@ gratis". Con un solo día, dice "Probar 1 día gratis".
 - El cliente ve sus propios vehículos y órdenes.
 - El mecánico consulta el inventario sin ver costos y no ve el directorio de clientes.
 - El enlace público de un vehículo vence a los 90 días. Generar uno nuevo anula el anterior.
+
+### RN-21 Recordatorios de la suscripción
+
+Los días se cuentan por fecha de Colombia. El día del cobro ya no se avisa.
+
+- Con renovación automática, el aviso sale desde 3 días antes del cobro.
+- Si la tarjeta estará vencida ese día, sale desde 7 días antes y reemplaza al anterior. La tarjeta
+  sirve hasta el último día del mes impreso.
+- Sin renovación automática, sale desde 3 días antes de que termine lo pagado. No sale si una prueba
+  o una gratuidad más larga mantiene activo el taller.
+- Cada aviso llega una sola vez por fecha, aunque la tarea se repita.
+
+### RN-22 Pago con tarjeta
+
+- El documento se guarda sin puntos ni espacios. El celular tiene 10 números y empieza por 3; el fijo
+  es opcional y tiene entre 7 y 10.
+- Antes de enviar la tarjeta, la pantalla comprueba que no haya otro pago en curso, que el valor no
+  haya cambiado y que haya conexión con la pasarela.
+- Después de un rechazo hay que esperar 10 minutos para volver a intentar, aunque sea con otra tarjeta.
+- La API recibe la marca, los últimos cuatro números y el vencimiento de la tarjeta, no el número.
+
+### RN-23 Acceso al panel de plataforma
+
+- Un operador crea a otro con nombre y correo, y esa persona fija su contraseña con un enlace.
+- Nadie se quita el acceso a sí mismo, ni se le puede quitar a la cuenta principal.
+- Al retirar el acceso, la sesión de esa persona deja de servir de inmediato.
+
+## Trabajo del taller
+
+### RN-24 Regreso por un servicio
+
+- Al hacer un servicio, el taller puede anotar en cuántos kilómetros o en cuánto tiempo vuelve el
+  vehículo, y si esa visita va sin costo.
+- "Sin costo" exige un plazo: kilómetros, tiempo o los dos.
+- El regreso queda pendiente al entregar y sale en el recibo.
+- Se cierra una sola vez: a mano, o cuando se entrega otra vez el mismo servicio.
+- El cliente recibe un aviso una semana antes y otro el día que toca.
+
+### RN-25 Tiempos y órdenes demoradas
+
+- El promedio de una etapa sale de las órdenes del mismo taller que ya pasaron por ella.
+- Una orden está demorada si lleva en su etapa más del doble del promedio. Con el doble exacto, no.
+- Con menos de 5 órdenes en la etapa no se marca ninguna ni se sugiere fecha de entrega.
+- Si la fecha que se iba a sugerir ya pasó, no se sugiere ninguna.
+- El reporte es de administración. La entrega sugerida la ven administración y recepción.
+
+### RN-26 Fotos al instalar
+
+- Cada repuesto de la orden admite una foto de la pieza retirada y una de la nueva. Son opcionales.
+- Las sube el mecánico de la orden o administración. Subir otra reemplaza la anterior.
+- El dueño del vehículo las ve. Después de la entrega ya no cambian.
+
+### RN-27 Códigos de un repuesto
+
+- Un repuesto tiene un SKU y puede tener más códigos, por ejemplo los de barras de otras marcas.
+- Un código no puede ser de dos repuestos del mismo taller. En talleres distintos sí se repite.
+- Buscar por cualquiera de sus códigos encuentra el repuesto. Solo administración los cambia.
+
+### RN-28 Primeros pasos
+
+- Un taller nuevo ve seis pasos: recibir un vehículo, compartir un enlace, horario, servicios, datos de
+  pago y equipo.
+- Nadie los marca: cada uno se da por hecho con los datos del taller.
+- El horario cuenta si abre al menos un día y hay una bahía activa.
+- Un paso omitido que después se hace sale como hecho.
+
+### RN-29 Ficha técnica de un carro
+
+- Se busca por marca, nombre del modelo, año, cilindraje y motor. Los años y cilindrajes extremos cuentan.
+- Un dato que el vehículo no tiene registrado no descarta la ficha.
+- Con una sola ficha posible, se llena la cotización. Con varias, el taller escoge.
+- Una ficha de moto no le sale a un carro, ni al revés.

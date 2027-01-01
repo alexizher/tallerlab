@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -20,12 +21,13 @@ import {
   crearMoto,
   type Moto,
   type MotoEncontrada,
+  type CambioAnotado,
   type GarantiaMoto,
   type EnlaceMoto as EnlaceMotoDto,
 } from '@tallerlab/contracts';
-import type { ModeloMoto } from '@tallerlab/contracts';
+import type { ModeloSugerido } from '@tallerlab/contracts';
 import type { UsuarioAutenticado } from '../../../shared/domain/index.js';
-import { Roles, UsuarioActual } from '../../../shared/infrastructure/auth/decoradores.js';
+import { Publico, Roles, UsuarioActual } from '../../../shared/infrastructure/auth/decoradores.js';
 import { ZodValidationPipe } from '../../../shared/infrastructure/http/zod-validation.pipe.js';
 import { ActualizarMoto } from '../application/actualizar-moto.js';
 import { ModelosMoto } from '../application/modelos-moto.js';
@@ -58,10 +60,18 @@ export class MotosController {
     private readonly modelos: ModelosMoto,
   ) {}
 
+  /** Para reservar sin cuenta. Es un catálogo sin datos de clientes ni del taller. Va antes de :id. */
+  @Get('modelos/publicos')
+  @Publico()
+  @Header('Cache-Control', 'public, max-age=3600')
+  listarModelosPublicos(): Promise<readonly ModeloSugerido[]> {
+    return this.modelos.publicos();
+  }
+
   /** Sugerencias para el formulario de moto. Va antes de :id. */
   @Get('modelos')
   @Roles('ADMIN', 'RECEPCION', 'MECANICO', 'CLIENTE')
-  listarModelos(): Promise<ModeloMoto[]> {
+  listarModelos(): Promise<ModeloSugerido[]> {
     return this.modelos.listar();
   }
 
@@ -101,6 +111,14 @@ export class MotosController {
   @Roles('ADMIN', 'RECEPCION', 'MECANICO')
   async garantiasVigentes(@Param('id', uuid) id: string): Promise<GarantiaMoto[]> {
     const resultado = await this.garantias.consultar(id);
+    if (!resultado.ok) throw errorHttp(resultado.error);
+    return resultado.value;
+  }
+
+  @Get(':id/cambios-anotados')
+  @Roles('ADMIN', 'RECEPCION', 'MECANICO')
+  async cambiosAnotados(@Param('id', uuid) id: string): Promise<CambioAnotado[]> {
+    const resultado = await this.garantias.cambiosAnotados(id);
     if (!resultado.ok) throw errorHttp(resultado.error);
     return resultado.value;
   }

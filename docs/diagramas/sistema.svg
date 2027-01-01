@@ -36,8 +36,8 @@
 <rect class="caja" x="816" y="24" width="184" height="64" rx="6"/>
 <text x="908.0" y="60.0">Postgres</text>
 <rect class="caja" x="816" y="136" width="184" height="64" rx="6"/>
-<text x="908.0" y="163.0">SeaweedFS</text>
-<text x="908.0" y="181.0">S3 local</text>
+<text x="908.0" y="163.0">Archivos</text>
+<text x="908.0" y="181.0">SeaweedFS (S3)</text>
 <rect class="caja" x="816" y="248" width="184" height="64" rx="6"/>
 <text x="908.0" y="275.0">Correo</text>
 <text x="908.0" y="293.0">Emuladores</text>
@@ -49,7 +49,7 @@
 <path class="flecha" d="M 672 72 H 704 V 168 H 776"/>
 <line class="flecha" x1="776" y1="168" x2="816" y2="168"/>
 <polygon class="punta" points="816,168 809,164 809,172"/>
-<text x="752" y="156">archivos S3</text>
+<text x="752" y="156">fotos</text>
 <path class="flecha" d="M 672 80 H 688 V 280 H 776"/>
 <line class="flecha" x1="776" y1="280" x2="816" y2="280"/>
 <polygon class="punta" points="816,280 809,276 809,284"/>

@@ -1,4 +1,4 @@
-import { type EventoWeb, rutaSinDatos, textoSinDatos } from '@tallerlab/contracts';
+import { type EventoWeb, rutaSinDatos, sinDigitos, textoSinDatos } from '@tallerlab/contracts';
 
 const CLAVE = 'tallerlab-visita';
 const MAX_ERRORES_POR_CARGA = 20;
@@ -36,6 +36,16 @@ export function registrarError(error: unknown): void {
     pagina: rutaSinDatos(window.location.pathname),
     mensaje,
     ...(pila && { pila: textoSinDatos(pila).slice(0, LARGO_PILA) }),
+  });
+}
+
+/** Por qué PagoSim no aceptó la tarjeta. Cada intento cuenta: aquí no se quitan los repetidos. */
+export function registrarTarjetaRechazada(motivo: string): void {
+  enviar({
+    tipo: 'tarjeta-rechazada',
+    visita: idVisita(),
+    pagina: rutaSinDatos(window.location.pathname),
+    motivo: sinDigitos(textoSinDatos(motivo)).slice(0, LARGO_MENSAJE),
   });
 }
 

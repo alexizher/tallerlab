@@ -67,6 +67,15 @@ export function estadoRepuesto(
   return { kmRestantes, diasRestantes, avisar };
 }
 
+/** El regreso por un servicio se avisa dos veces: una semana antes y el día que toca. */
+export const UMBRALES_REGRESO = [0, 7] as const;
+
+export function avisoDeRegreso({ diasRestantes, kmRestantes }: EstadoRepuesto): number | null {
+  if (kmRestantes !== null && kmRestantes <= 0) return 0;
+  if (diasRestantes === null) return null;
+  return UMBRALES_REGRESO.find((u) => diasRestantes <= u) ?? null;
+}
+
 export function puedeRepetir(ultimoAviso: Date | null, hoy: Date): boolean {
   return ultimoAviso === null || diasEntre(ultimoAviso, hoy) >= DIAS_SIN_REPETIR;
 }

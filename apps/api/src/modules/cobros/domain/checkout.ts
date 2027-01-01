@@ -1,16 +1,22 @@
+import type { ContactoPagador, TarjetaVisible } from '@tallerlab/contracts';
 import type { PlanTaller } from '../../../shared/domain/plan.js';
 import type { TarjetaEnPasarela } from './pasarela-pago.js';
 
 export interface EntradaCheckout {
   readonly tallerId: string;
   readonly tokenTarjeta: string;
+  /** La que se escribió en el formulario: PagoSim no siempre devuelve marca y últimos dígitos. */
+  readonly tarjeta?: TarjetaVisible | undefined;
   readonly nombre: string;
   readonly apellido: string;
   readonly email: string;
   readonly tipoDocumento: string;
   readonly documento: string;
+  readonly contacto: ContactoPagador;
   readonly ip: string;
   readonly urlRespuesta: string;
+  /** Cobertura que la persona vio al pagar. Si ya es otra, no se cobra. */
+  readonly coberturaHasta: Date | null;
 }
 
 export interface ConfirmacionPagoSim {
@@ -53,6 +59,8 @@ export type ResultadoCheckout =
     };
 
 export interface ServicioCheckoutSuscripcion {
+  /** Comprueba que se pueda cobrar antes de que el navegador envíe la tarjeta. */
+  preparar(tallerId: string): Promise<void>;
   historial(
     tallerId: string,
     cursor?: string,
@@ -61,6 +69,10 @@ export interface ServicioCheckoutSuscripcion {
     proveedor: 'off' | 'pagosim';
     llavePublica: string | null;
     prueba: boolean;
+    /** El taller que se cobra: el del subdominio con el que se inició la sesión. */
+    taller: { nombre: string; slug: string };
+    /** Tiene un precio o unos límites propios, asignados desde el panel. */
+    personalizado: boolean;
     /** Plan e importe del siguiente cobro. */
     plan: PlanTaller;
     planNombre: string;
@@ -72,7 +84,7 @@ export interface ServicioCheckoutSuscripcion {
     exentoCobro: boolean;
     gratisHasta: Date | null;
     tienePerfil: boolean;
-    tarjeta: { marca: string | null; ultimosCuatro: string | null } | null;
+    tarjeta: { marca: string | null; ultimosCuatro: string | null; vence: string | null } | null;
     pruebaHasta: Date | null;
     coberturaHasta: Date | null;
     periodoPagadoDesde: Date | null;
@@ -81,11 +93,21 @@ export interface ServicioCheckoutSuscripcion {
     periodoFinSiguiente: Date;
     proximaFechaCobro: Date | null;
     proximoCobroSiPagaHoy: Date;
+    /** Pago sin confirmar: mientras exista no se acepta otro. */
+    pagoEnCurso: {
+      bill: string;
+      estado: EstadoPagoSuscripcion;
+      plan: PlanTaller;
+      valorCop: number;
+      periodoFin: Date;
+    } | null;
   }>;
   ejecutar(entrada: EntradaCheckout): Promise<ResultadoCheckout>;
   cancelarRenovacion(tallerId: string): Promise<void>;
   activarRenovacion(tallerId: string): Promise<void>;
   confirmarPagoSim(confirmacion: ConfirmacionPagoSim): Promise<void>;
+  /** Consulta los pagos sin resolver de todos los talleres, por si el webhook no llegó. */
+  conciliarPendientes(): Promise<void>;
   estado(
     tallerId: string,
     bill: string,

@@ -61,6 +61,8 @@ describe('mensajes al cliente', () => {
         garantiaInstalacion: true,
       },
     );
+    expect(propuesta?.cuerpo).toContain('La pieza la traes tú.');
+    expect(propuesta?.botones?.[0]).toMatchObject({ texto: 'Confirmar' });
     expect(propuesta?.cuerpo).toContain('cubre únicamente la instalación');
     expect(entrega?.cuerpo).toContain('cubre únicamente la instalación');
     expect(entrega?.cuerpo).toContain('Bombillo (Lo trajo el cliente)');
@@ -81,7 +83,7 @@ describe('mensajes al cliente', () => {
     );
     expect(conRecibo?.cuerpo).toContain('recibo de la orden 7');
     expect(conRecibo?.cuerpo).toContain('No es factura electrónica');
-    expect(conRecibo?.ruta).toBe('/mi-moto/orden/o1');
+    expect(conRecibo?.ruta).toBe('/mi-moto/orden/o1#recibo');
     expect(mensajePara('ordenes.orden_recibida', {}, contexto)?.titulo).toBe(
       'Recibimos tu vehículo',
     );
@@ -138,6 +140,11 @@ describe('mensajes al cliente', () => {
     expect(aviso({ tipo: 'REPUESTO', detalle: 'Aceite 20W50', dias: 0 })?.cuerpo).toContain(
       'ya le toca',
     );
+    const regreso = (dias: number) =>
+      aviso({ tipo: 'REGRESO', detalle: 'Alineación, sin costo', dias })?.cuerpo;
+    expect(regreso(7)).toContain('le toca volver al taller en unos 7 días: Alineación, sin costo.');
+    expect(regreso(1)).toContain('le toca volver al taller mañana: Alineación, sin costo.');
+    expect(regreso(0)).toContain('ya le toca volver al taller: Alineación, sin costo.');
     for (const tipo of ['REPUESTO', 'KM']) {
       const cuerpo = aviso({ tipo, detalle: '2027-03-31', dias: 3 })?.cuerpo ?? '';
       expect(cuerpo.endsWith(`${contexto.taller}.`)).toBe(true);

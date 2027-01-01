@@ -75,6 +75,7 @@ export class ConfirmarRegistro {
       nit: datos.nit,
       vehiculos: datos.vehiculos,
       nombreAdmin: datos.nombreAdmin,
+      whatsapp: datos.whatsapp,
       email: datos.email,
       hashPassword: datos.hashPassword,
       plan: prueba.plan,

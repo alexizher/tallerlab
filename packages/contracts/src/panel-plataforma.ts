@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { personal } from './identidad.js';
+import { numeroDePagina, paginaDe } from './paginas.js';
 import {
   ajustesPlan,
   catalogoPublico,
@@ -28,7 +29,9 @@ export const sesionPlataforma = z.object({
 export const consultaTalleresPlataforma = z.strictObject({
   buscar: z.string().trim().max(100).optional(),
   estado: estadoPanelTaller.optional(),
-  pagina: z.coerce.number().int().min(1).max(100_000).default(1),
+  /** Solo los que tienen precio, límites o funciones propios. */
+  personalizados: z.stringbool().optional(),
+  pagina: numeroDePagina,
 });
 export type ConsultaTalleresPlataforma = z.infer<typeof consultaTalleresPlataforma>;
 
@@ -42,6 +45,9 @@ export const tallerPanel = z.object({
   pruebaHasta: fecha.nullable(),
   ultimoPago: fecha.nullable(),
   proximoCobro: fecha.nullable(),
+  /** Tiene precio, límites o funciones distintos de los de su plan. */
+  personalizado: z.boolean(),
+  precioMensualCop: z.number().int().positive(),
 });
 export type TallerPanel = z.infer<typeof tallerPanel>;
 
@@ -84,6 +90,39 @@ export type IntervencionPanel = z.infer<typeof intervencionPanel>;
 export const catalogoPanel = catalogoPublico.extend({ cambios: z.array(intervencionPanel) });
 export type CatalogoPanel = z.infer<typeof catalogoPanel>;
 
+export const cobroPanel = z.object({
+  bill: z.string(),
+  estado: z.enum(['PENDIENTE', 'APROBADO', 'RECHAZADO', 'FALLIDO']),
+  plan,
+  valorCop: z.number().int(),
+  periodoInicio: fecha,
+  periodoFin: fecha,
+  creadoEn: fecha,
+});
+export type CobroPanel = z.infer<typeof cobroPanel>;
+
+/** Un aviso con los canales por los que salió. */
+export const avisoPanel = z.object({
+  tipo: z.string(),
+  /** Cobro del que trata; null en los avisos de la prueba. */
+  bill: z.string().nullable(),
+  canales: z.array(z.enum(['TALLER', 'PLATAFORMA', 'TELEGRAM'])),
+  enviadoEn: fecha,
+});
+export type AvisoPanel = z.infer<typeof avisoPanel>;
+
+export const consultaHistorialPanel = z.strictObject({
+  pagina: numeroDePagina,
+});
+export type ConsultaHistorialPanel = z.infer<typeof consultaHistorialPanel>;
+
+export const cobrosPanel = paginaDe(cobroPanel);
+export type CobrosPanel = z.infer<typeof cobrosPanel>;
+export const avisosPanel = paginaDe(avisoPanel);
+export type AvisosPanel = z.infer<typeof avisosPanel>;
+export const cambiosPanel = paginaDe(intervencionPanel);
+export type CambiosPanel = z.infer<typeof cambiosPanel>;
+
 export const fichaPanelPlataforma = z.object({
   taller: tallerPanel,
   creadoEn: fecha,
@@ -109,24 +148,6 @@ export const fichaPanelPlataforma = z.object({
   limites: z.object({ efectivos: limitesPlan, delPlan: limitesPlan, ajustes: ajustesPlan }),
   personal: z.array(personal),
   intervenciones: z.array(intervencionPanel),
-  cobros: z.array(
-    z.object({
-      bill: z.string(),
-      estado: z.enum(['PENDIENTE', 'APROBADO', 'RECHAZADO', 'FALLIDO']),
-      plan,
-      valorCop: z.number().int(),
-      periodoInicio: fecha,
-      periodoFin: fecha,
-      creadoEn: fecha,
-    }),
-  ),
-  avisos: z.array(
-    z.object({
-      tipo: z.string(),
-      canal: z.string().nullable(),
-      enviadoEn: fecha,
-    }),
-  ),
 });
 export type FichaPanelPlataforma = z.infer<typeof fichaPanelPlataforma>;
 
@@ -152,6 +173,14 @@ export const accionPanelTaller = z.discriminatedUnion('tipo', [
     motivo,
   }),
   z.strictObject({ tipo: z.literal('AJUSTAR_LIMITES'), ajustes: ajustesPlan, motivo }),
+  /** Precio, límites y funciones a la medida: no hereda nada del plan. */
+  z.strictObject({
+    tipo: z.literal('PERSONALIZAR_PLAN'),
+    valorCop: datosPlan.shape.precioMensualCop,
+    limites: limitesPlan,
+    motivo,
+  }),
+  z.strictObject({ tipo: z.literal('QUITAR_PERSONALIZADO'), motivo }),
 ]);
 export type AccionPanelTaller = z.infer<typeof accionPanelTaller>;
 

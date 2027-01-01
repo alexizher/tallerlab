@@ -107,7 +107,7 @@ export function MisMotos() {
             {enTaller ? (
               <Link
                 href={`/mi-moto/orden/${enTaller.id}`}
-                className="flex items-center justify-between gap-3 rounded-lg bg-acento p-3 text-acento-foreground"
+                className="flex items-center justify-between gap-3 rounded-lg bg-accent p-3 text-accent-foreground"
               >
                 <span>
                   <span className="block font-medium">{ESTADO[enTaller.estado].cliente}</span>
@@ -118,7 +118,7 @@ export function MisMotos() {
                 <span className="text-sm font-medium underline">Ver avance</span>
               </Link>
             ) : activa ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-acento p-3 text-acento-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-accent p-3 text-accent-foreground">
                 <p>
                   <span className="block font-medium">{activa.paquete}</span>
                   <span className="block text-sm first-letter:uppercase">

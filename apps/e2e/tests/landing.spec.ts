@@ -31,11 +31,12 @@ test('la portada invita a probar y describe el producto a los buscadores', async
   await page.goto(raiz.origin);
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
 
-  // Next puede tener dos copias por un instante mientras revela el contenido transmitido.
-  const bloque = page.locator('script[type="application/ld+json"]');
-  await expect(bloque).toHaveCount(1);
-  const datos = await bloque.textContent();
-  const tipos = JSON.parse(datos!)['@graph'].map((n: { '@type': string }) => n['@type']);
+  // Mientras Next termina de mostrar lo transmitido queda una copia oculta de la página.
+  const datos = page.locator('script[type="application/ld+json"]');
+  await expect(datos).toHaveCount(1);
+  const tipos = JSON.parse((await datos.textContent())!)['@graph'].map(
+    (n: { '@type': string }) => n['@type'],
+  );
   expect(tipos).toEqual(['Organization', 'SoftwareApplication', 'FAQPage']);
 
   await page.getByRole('main').getByRole('link', { name: 'Probar 14 días gratis' }).first().click();

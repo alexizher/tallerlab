@@ -1,13 +1,13 @@
 'use client';
 
 import {
-  type ClienteEnTaller,
-  clienteEnTaller,
+  clientesPaginados,
   type FichaClienteTaller,
   fichaClienteTaller,
 } from '@tallerlab/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { z } from 'zod';
+import type { z } from 'zod';
+import { Paginacion } from '@/components/paginacion';
 import { Button } from '@/components/ui/button';
 import { EditarCliente } from './editar-cliente';
 import { MotosDelCliente } from './motos-del-cliente';
@@ -15,10 +15,13 @@ import { QuitarCliente } from './quitar-cliente';
 import { RegistrarCliente } from './registrar-cliente';
 import { SolicitudesBorrado } from './solicitudes-borrado';
 import { formatoPesos } from '@/lib/formato';
+import { useLlevarALaVista } from '@/lib/llevar-a-la-vista';
 import { useSesion } from '@/lib/sesion';
 
 const fecha = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }) : 'Sin visitas';
+
+type Lista = z.infer<typeof clientesPaginados>;
 
 export function PanelClientes() {
   const { api, estado } = useSesion();
@@ -26,21 +29,28 @@ export function PanelClientes() {
   const puedeRegistrar = rol === 'ADMIN' || rol === 'RECEPCION';
   const [busqueda, setBusqueda] = useState('');
   const [archivados, setArchivados] = useState(false);
-  const [clientes, setClientes] = useState<readonly ClienteEnTaller[]>([]);
+  const [lista, setLista] = useState<Lista | null>(null);
+  /** Lo último que se buscó: pasar de página o recargar no usa lo que se está escribiendo. */
+  const [buscado, setBuscado] = useState('');
   const [ficha, setFicha] = useState<FichaClienteTaller | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ultimaBusqueda = useRef(0);
+  const [refLista, llevarALaLista] = useLlevarALaVista<HTMLDivElement>();
+  const [refFicha, llevarAFicha] = useLlevarALaVista<HTMLDivElement>();
 
   const cargar = useCallback(
-    (q: string, verArchivados = false) => {
+    (q: string, verArchivados = false, pagina = 1) => {
       const id = ++ultimaBusqueda.current;
-      return api(
-        `/clientes?q=${encodeURIComponent(q)}${verArchivados ? '&archivados=1' : ''}`,
-        z.array(clienteEnTaller),
-      ).then(
-        (lista) => {
+      const query = new URLSearchParams({
+        q,
+        pagina: String(pagina),
+        ...(verArchivados ? { archivados: '1' } : {}),
+      });
+      return api(`/clientes/lista?${query}`, clientesPaginados).then(
+        (recibida) => {
           if (id !== ultimaBusqueda.current) return;
-          setClientes(lista);
+          setLista(recibida);
+          setBuscado(q);
           setError(null);
         },
         () => {
@@ -55,12 +65,20 @@ export function PanelClientes() {
     void cargar('');
   }, [cargar]);
 
+  const recargar = () => cargar(buscado, archivados, lista?.pagina);
+
   async function abrir(id: string) {
     try {
       setFicha(await api(`/clientes/${id}`, fichaClienteTaller));
     } catch {
       setError('No se pudo abrir la ficha.');
     }
+  }
+
+  /** En celular la ficha queda debajo de la lista: al abrirla, la pantalla baja hasta ella. */
+  async function abrirYMostrar(id: string) {
+    await abrir(id);
+    llevarAFicha();
   }
 
   return (
@@ -70,7 +88,7 @@ export function PanelClientes() {
         <SolicitudesBorrado
           alBorrar={() => {
             setFicha(null);
-            void cargar(busqueda, archivados);
+            void recargar();
           }}
         />
       )}
@@ -80,7 +98,7 @@ export function PanelClientes() {
             setArchivados(false);
             setBusqueda('');
             void cargar('');
-            void abrir(id);
+            void abrirYMostrar(id);
           }}
         />
       )}
@@ -116,39 +134,61 @@ export function PanelClientes() {
       )}
       {error && <p role="alert">{error}</p>}
       <div className="grid gap-6 lg:grid-cols-2">
-        <ul className="flex flex-col divide-y rounded-md border">
-          {clientes.length === 0 && <li className="p-3 text-sm">No hay clientes con ese dato.</li>}
-          {clientes.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => void abrir(c.id)}
-                className="flex w-full flex-col items-start gap-1 p-3 text-left hover:bg-muted"
-              >
-                <span className="font-medium">{c.nombre}</span>
-                <span className="text-sm text-muted-foreground">
-                  {c.placas.join(', ') || 'Sin vehículos'} · Última visita: {fecha(c.ultimaVisita)}{' '}
-                  · {formatoPesos(c.totalGastado)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div ref={refLista} className="flex scroll-mt-20 flex-col gap-4">
+          <ul className="flex flex-col divide-y rounded-md border">
+            {lista?.filas.length === 0 && (
+              <li className="p-3 text-sm">No hay clientes con ese dato.</li>
+            )}
+            {lista?.filas.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => void abrirYMostrar(c.id)}
+                  className="flex w-full flex-col items-start gap-1 p-3 text-left hover:bg-muted"
+                >
+                  <span className="font-medium">{c.nombre}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {c.placas.join(', ') || 'Sin vehículos'} · Última visita:{' '}
+                    {fecha(c.ultimaVisita)} · {formatoPesos(c.totalGastado)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {lista && (
+            <Paginacion
+              nombre="Páginas de clientes"
+              pagina={lista.pagina}
+              total={lista.total}
+              porPagina={lista.porPagina}
+              alIr={(pagina) => void cargar(buscado, archivados, pagina).then(llevarALaLista)}
+            />
+          )}
+        </div>
         {ficha && (
-          <Ficha
-            ficha={ficha}
-            editable={puedeRegistrar}
-            esAdmin={rol === 'ADMIN'}
-            alQuitar={(eliminado) => {
-              if (eliminado) setFicha(null);
-              else void abrir(ficha.id);
-              void cargar(busqueda, archivados);
-            }}
-            alCambiar={() => {
-              void abrir(ficha.id);
-              void cargar(busqueda, archivados);
-            }}
-          />
+          <div ref={refFicha} className="flex scroll-mt-20 flex-col gap-4">
+            <Button
+              variant="outline"
+              className="self-start lg:hidden"
+              onClick={() => setFicha(null)}
+            >
+              Cerrar ficha
+            </Button>
+            <Ficha
+              ficha={ficha}
+              editable={puedeRegistrar}
+              esAdmin={rol === 'ADMIN'}
+              alQuitar={(eliminado) => {
+                if (eliminado) setFicha(null);
+                else void abrir(ficha.id);
+                void recargar();
+              }}
+              alCambiar={() => {
+                void abrir(ficha.id);
+                void recargar();
+              }}
+            />
+          </div>
         )}
       </div>
     </div>

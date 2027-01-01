@@ -31,6 +31,7 @@ export interface DatosRegistroPendiente {
   readonly nit: string | null;
   readonly vehiculos: VehiculosAtendidos;
   readonly nombreAdmin: string;
+  readonly whatsapp: string | null;
   readonly hashPassword: string;
   readonly hashCodigo: string;
   readonly intentos: number;

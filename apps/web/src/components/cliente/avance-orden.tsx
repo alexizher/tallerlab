@@ -6,6 +6,7 @@ import { reciboOrden, type ResumenOrden, resumenOrden } from '@tallerlab/contrac
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { FotosInstalacionOrden } from '@/components/instalacion/fotos-instalacion';
 import { LineaTiempo } from '@/components/linea-tiempo';
 import { PagoCliente } from '@/components/pago/pago-cliente';
 import { PropuestasOrden } from '@/components/propuestas/propuestas-orden';
@@ -16,6 +17,11 @@ import { ESTADO } from '@/lib/estados-orden';
 import { formatoPesos } from '@/lib/formato';
 import { refrescarMientrasVisible } from '@/lib/refresco-visible';
 import { useSesion } from '@/lib/sesion';
+
+/** El navegador busca #recibo antes de que cargue la orden: aquí se baja cuando ya existe. */
+function irAlRecibo(seccion: HTMLElement | null): void {
+  if (window.location.hash === '#recibo') seccion?.scrollIntoView();
+}
 
 export function AvanceOrden() {
   const { id } = useParams<{ id: string }>();
@@ -65,23 +71,25 @@ export function AvanceOrden() {
       )}
       {orden.estado === 'ENTREGADA' && <EncuestaEntrega orden={orden} alResponder={setOrden} />}
       {orden.estado === 'PAGADA' && (
-        <p className="rounded-xl bg-acento p-4 font-medium text-acento-foreground">
+        <p className="rounded-xl bg-accent p-4 font-medium text-accent-foreground">
           Recibimos tu pago. Ya puedes recoger tu vehículo.
         </p>
       )}
       <PropuestasOrden
         ordenId={orden.id}
         modo="cliente"
+        cerrada={['PAGADA', 'ENTREGADA', 'CANCELADA'].includes(orden.estado)}
         version={recarga}
         alDecidir={() => setRecarga((r) => r + 1)}
       />
+      <FotosInstalacionOrden ordenId={orden.id} version={recarga} />
       {error && <p role="alert">{error}</p>}
       <section className="flex flex-col gap-2">
         <h2 className="font-heading text-xl font-semibold">Avance</h2>
         <LineaTiempo pasos={orden.historial} para="cliente" />
       </section>
       {orden.estado === 'ENTREGADA' && (
-        <section className="flex flex-col gap-2">
+        <section id="recibo" ref={irAlRecibo} className="flex scroll-mt-4 flex-col gap-2">
           <h2 className="font-heading text-xl font-semibold">Recibo</h2>
           <ReciboDeOrden abierto cargar={cargarRecibo} />
         </section>

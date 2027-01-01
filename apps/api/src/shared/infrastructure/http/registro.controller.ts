@@ -29,6 +29,11 @@ export class RegistroController {
       this.logger.log({ evento: 'pagina', taller, ...datos });
       return;
     }
+    // PagoSim valida la tarjeta en el navegador: sin esta línea el rechazo no deja rastro.
+    if (tipo === 'tarjeta-rechazada') {
+      this.logger.warn({ evento: tipo, taller, ...datos });
+      return;
+    }
     const navegador = req.header('user-agent')?.slice(0, MAX_NAVEGADOR);
     this.logger.error({ evento: 'error-web', taller, ...datos, navegador });
   }

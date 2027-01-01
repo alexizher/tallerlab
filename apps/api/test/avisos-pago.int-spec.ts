@@ -26,10 +26,10 @@ describe('Avisos de pago persistidos', () => {
   const correos: Correo[] = [];
   let fallaInterno = false;
   const pasarela: PasarelaPago = {
+    preparar: vi.fn(),
     crearCliente: vi
       .fn()
       .mockResolvedValue({ clienteId: 'cliente', marca: 'visa', ultimosCuatro: '1234' }),
-    agregarTarjeta: vi.fn(),
     consultar: vi.fn(),
     cobrar: vi.fn(),
   };
@@ -134,8 +134,16 @@ describe('Avisos de pago persistidos', () => {
         email: 'ana@example.com',
         tipoDocumento: 'CC',
         documento: '12345678',
+        contacto: {
+          direccion: 'Calle 10 # 5-20',
+          departamento: 'Antioquia',
+          ciudad: 'Medellín',
+          celular: '3001234567',
+          telefono: null,
+        },
         ip: '127.0.0.1',
         urlRespuesta: 'https://aviso-pago.tallerlab.example/taller/suscripcion',
+        coberturaHasta: null,
       }),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(await prisma.cobro.findFirst({ where: { tallerId } })).toMatchObject({
@@ -217,7 +225,7 @@ describe('Avisos de pago persistidos', () => {
     await avisos.ejecutar(tallerId, new Date(AHORA.getTime() + 7200000));
     await avisos.ejecutar(tallerId, new Date(AHORA.getTime() + 10800000));
     expect(correos).toHaveLength(2);
-    expect(correos[0]!.texto).toContain('antes de intentar otro pago');
+    expect(correos[0]!.texto).toContain('No envíes otro pago');
     expect(correos.every((c) => !c.asunto.includes('sigue sin terminar'))).toBe(true);
   });
   it('ignora cobros históricos de más de siete días', async () => {
@@ -282,15 +290,91 @@ describe('Avisos de pago persistidos', () => {
     await avisos.ejecutar(tallerId, AHORA);
     expect(correos[0]!.texto).toContain('No haremos otro intento automático');
   });
-  it('un checkout incierto se recuerda a las dos horas y no avisa después de aprobar', async () => {
+  it('un checkout incierto se recuerda a las dos horas y al aprobarse solo avisa eso', async () => {
     const cobro = await crear('PENDIENTE');
     await avisos.ejecutar(tallerId, AHORA);
     expect(correos).toHaveLength(0);
     await avisos.ejecutar(tallerId, new Date(AHORA.getTime() + 7200000));
     expect(correos).toHaveLength(2);
-    await prisma.cobro.update({ where: { id: cobro.id }, data: { estado: 'APROBADO' } });
+    await prisma.cobro.update({
+      where: { id: cobro.id },
+      data: { estado: 'APROBADO', aplicadoEn: AHORA },
+    });
+    correos.length = 0;
+    await avisos.ejecutar(tallerId, new Date(AHORA.getTime() + 10800000));
     await avisos.ejecutar(tallerId, new Date(AHORA.getTime() + 10800000));
     expect(correos).toHaveLength(2);
+    expect(correos.map((c) => c.asunto).sort()).toEqual([
+      expect.stringMatching(/^Pago aprobado: /),
+      expect.stringMatching(/ ya está activo en TallerLab$/),
+    ]);
+  });
+  it('un pago aprobado días después avisa al administrador con la cobertura que quedó', async () => {
+    const cobro = await crear('PENDIENTE', 'ref-pendiente');
+    await avisos.ejecutar(tallerId, AHORA);
+    correos.length = 0;
+    const aprobadoEn = new Date(AHORA.getTime() + 10 * 86_400_000);
+    await prisma.cobro.update({
+      where: { id: cobro.id },
+      data: { estado: 'APROBADO', aplicadoEn: aprobadoEn },
+    });
+    await prisma.periodoPagado.create({
+      data: {
+        tallerId,
+        cobroId: cobro.id,
+        inicio: cobro.periodoFin,
+        fin: new Date('2027-05-01T15:00:00Z'),
+        plan: cobro.plan,
+      },
+    });
+    await avisos.ejecutar(tallerId, aprobadoEn);
+    await avisos.ejecutar(tallerId, aprobadoEn);
+    expect(correos.filter((c) => c.para === 'admin@aviso-pago.example')).toEqual([
+      expect.objectContaining({
+        asunto: expect.stringContaining('ya está activo en TallerLab'),
+        texto: expect.stringContaining('activa hasta el 1 de mayo de 2027'),
+      }),
+    ]);
+  });
+  it('da la bienvenida solo con el primer pago; la renovación lleva el aviso corto', async () => {
+    const aprobar = async (dias: number) => {
+      const cobro = await crear('PENDIENTE');
+      const aplicadoEn = new Date(AHORA.getTime() + dias * 86_400_000);
+      await prisma.cobro.update({
+        where: { id: cobro.id },
+        data: {
+          estado: 'APROBADO',
+          aplicadoEn,
+          periodoInicio: aplicadoEn,
+          bill: `TLB-${dias}-${tallerId}`,
+        },
+      });
+      await avisos.ejecutar(tallerId, aplicadoEn);
+      return correos.filter((c) => c.para === 'admin@aviso-pago.example').at(-1);
+    };
+    expect((await aprobar(1))?.texto).toContain('/reservar');
+    const renovacion = await aprobar(30);
+    expect(renovacion?.asunto).toBe('Tu suscripción de TallerLab está activa');
+    expect(renovacion?.texto).not.toContain('/reservar');
+  });
+  it('un pago recién aprobado se avisa sin esperar la revisión general, y una sola vez', async () => {
+    const cobro = await crear('APROBADO');
+    await prisma.cobro.update({ where: { id: cobro.id }, data: { aplicadoEn: AHORA } });
+    const configuracion = app.get<ReturnType<typeof loadEnv>>(ENV);
+    const programador = app.get(ProgramadorCobros);
+    await programador.avisarAprobados(AHORA);
+    expect(correos).toHaveLength(0);
+    configuracion.PAYMENTS_PROVIDER = 'pagosim';
+    try {
+      await programador.avisarAprobados(AHORA);
+      await programador.avisarAprobados(AHORA);
+    } finally {
+      configuracion.PAYMENTS_PROVIDER = 'off';
+    }
+    expect(correos.map((c) => c.para).sort()).toEqual([
+      'admin@aviso-pago.example',
+      'pagos@example.com',
+    ]);
   });
   it('registra la omisión del correo interno y mantiene el correo del taller', async () => {
     await crear('FALLIDO');

@@ -52,6 +52,8 @@ export const REDIRECCIONES = [
 ];
 
 const nextConfig: NextConfig = {
+  // Abajo a la izquierda taparía el botón de salir de los menús.
+  devIndicators: { position: 'bottom-right' },
   output: 'standalone',
   // PagoSim manda datos personales firmados como query params en su callback;
   // Next no debe imprimir esa URL completa en la consola de desarrollo.

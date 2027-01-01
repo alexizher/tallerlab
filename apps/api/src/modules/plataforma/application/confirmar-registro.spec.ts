@@ -16,6 +16,7 @@ function armar(dias: number, plan: PlanTaller = 'TALLER') {
     nit: null,
     vehiculos: 'MOTOS' as const,
     nombreAdmin: 'Ana',
+    whatsapp: null,
     hashPassword: 'hash-clave',
     hashCodigo: 'codigo-firmado',
     intentos: 0,

@@ -15,6 +15,7 @@ import { useSesion } from '@/lib/sesion';
 import { MEDIOS_CIERRE, NOMBRE_METODO, sinSaldo, textoBotonCobro, textoPagada } from '@/lib/pagos';
 import { cn } from '@/lib/utils';
 import { DevolverSaldo } from './devolver-saldo';
+import { CampoReferencia, errorReferencia } from './campo-referencia';
 import { DetallePagos } from './resumen-pagos';
 
 /** Recepción confirma el pago y entrega la moto con la firma del cliente. */
@@ -27,6 +28,7 @@ export function CierreTaller({
 }) {
   const { api, archivo } = useSesion();
   const [metodo, setMetodo] = useState<(typeof MEDIOS_CIERRE)[number]>('BREB');
+  const [referencia, setReferencia] = useState('');
   const [firma, setFirma] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorPagos, setErrorPagos] = useState<string | null>(null);
@@ -63,7 +65,11 @@ export function CierreTaller({
       alCambiar(
         await api(`/ordenes/${orden.id}/pago`, resumenOrden, {
           metodo: 'POST',
-          cuerpo: { metodo, version: orden.version },
+          cuerpo: {
+            metodo,
+            version: orden.version,
+            ...(metodo === 'BREB' && referencia.trim() ? { referencia: referencia.trim() } : {}),
+          },
         }),
       );
       setError(null);
@@ -130,10 +136,13 @@ export function CierreTaller({
             alVerComprobante={() => void verComprobante()}
           />
         )}
+        {!nadaQueCobrar && metodo === 'BREB' && !faltaComprobante && (
+          <CampoReferencia valor={referencia} alCambiar={setReferencia} />
+        )}
         <Button
           size="lg"
           className="self-start"
-          disabled={faltaComprobante}
+          disabled={faltaComprobante || (metodo === 'BREB' && errorReferencia(referencia) !== null)}
           onClick={() => void pagar()}
         >
           {textoBotonCobro(pagos)}
@@ -228,7 +237,7 @@ function MedioDeCobro({
       <div
         role="group"
         aria-label="Medio de pago"
-        className="flex self-start rounded-lg bg-muted p-1"
+        className="grid grid-cols-2 rounded-lg bg-muted p-1 sm:flex sm:self-start"
       >
         {MEDIOS_CIERRE.map((m) => (
           <button

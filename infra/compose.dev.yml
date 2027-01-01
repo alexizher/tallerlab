@@ -101,7 +101,7 @@ services:
       ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
       ADMIN_EMAIL: admin@tallerlab.example
       # La suite e2e entra varias veces por minuto desde la misma IP.
-      LIMITE_AUTH_POR_MINUTO: '50'
+      LIMITE_AUTH_POR_MINUTO: '200'
       ADMIN_PASSWORD: admin-local-1234
     ports:
       - 127.0.0.1:3000:3000

@@ -67,7 +67,6 @@ test('desde el bot, la página nombra el taller y la solicitud lleva su origen',
 test('el taller ve su enlace con el código QR y qué citas llegaron por Telegram', async ({
   page,
 }) => {
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
   await simularApi(page, {
     '/api/configuracion/vitrina': vitrina,
     '/api/auth/refresh': { accessToken: 'prueba', usuario: { id, rol: 'RECEPCION' } },

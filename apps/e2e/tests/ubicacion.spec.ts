@@ -7,7 +7,6 @@ test.use({
 });
 
 test('administración publica y quita la ubicación del taller', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('taller-inicial.recorrido-menu', '1'));
   await page.goto('/entrar');
   await page.getByLabel('Correo').fill(ADMIN.email);
   await page.getByLabel('Contraseña', { exact: true }).fill(ADMIN.password);

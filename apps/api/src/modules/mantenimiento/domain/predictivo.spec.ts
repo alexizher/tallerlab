@@ -1,4 +1,10 @@
-import { avisoDeDocumento, estadoRepuesto, puedeRepetir, tocaPedirKm } from './predictivo.js';
+import {
+  avisoDeDocumento,
+  avisoDeRegreso,
+  estadoRepuesto,
+  puedeRepetir,
+  tocaPedirKm,
+} from './predictivo.js';
 
 const DIA_MS = 86_400_000;
 const hoy = new Date('2027-03-01T12:00:00Z');
@@ -68,6 +74,24 @@ describe('puedeRepetir', () => {
     expect(puedeRepetir(null, hoy)).toBe(true);
     expect(puedeRepetir(haceDias(6), hoy)).toBe(false);
     expect(puedeRepetir(haceDias(7), hoy)).toBe(true);
+  });
+});
+
+describe('avisoDeRegreso', () => {
+  const faltan = (diasRestantes: number | null, kmRestantes: number | null = null) =>
+    avisoDeRegreso({ diasRestantes, kmRestantes, avisar: false });
+
+  it('avisa una semana antes y el día que toca', () => {
+    expect(faltan(8)).toBeNull();
+    expect(faltan(7)).toBe(7);
+    expect(faltan(1)).toBe(7);
+    expect(faltan(0)).toBe(0);
+    expect(faltan(-40)).toBe(0);
+  });
+
+  it('por km avisa al llegar, aunque no se sepa cuánto anda al día', () => {
+    expect(faltan(null, 300)).toBeNull();
+    expect(faltan(null, 0)).toBe(0);
   });
 });
 

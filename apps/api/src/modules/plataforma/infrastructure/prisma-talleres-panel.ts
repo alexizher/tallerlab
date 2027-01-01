@@ -1,16 +1,19 @@
 import { prepararAccionPanel, restriccionDe } from '../domain/acciones-panel-taller.js';
 import { Result } from '../../../shared/domain/result.js';
-import type {
-  AccionPanelTaller,
-  ConsultaTalleresPlataforma,
-  EstadoPanelTaller,
-  FichaPanelPlataforma,
-  ListadoPanelPlataforma,
-  TallerPanel,
+import {
+  type AccionPanelTaller,
+  ajustesPlan,
+  type ConsultaTalleresPlataforma,
+  type EstadoPanelTaller,
+  type FichaPanelPlataforma,
+  type ListadoPanelPlataforma,
+  type PlanPublico,
+  type TallerPanel,
 } from '@tallerlab/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import {
+  corridaQueCobra,
   estadoEfectivo,
   fechaDeRenovacion,
   tieneGratuidad,
@@ -67,9 +70,6 @@ const columnasPanel = {
 type FilaTaller = Prisma.TallerGetPayload<{ select: typeof columnasPanel }>;
 type PeriodoVigente = { readonly fin: Date; readonly condiciones: Prisma.JsonValue };
 
-/** Marca de los avisos de fin de prueba que salieron por Telegram. */
-const PREFIJO_TELEGRAM = 'TELEGRAM:';
-
 @Injectable()
 export class PrismaTalleresPanel implements TalleresPanelPlataforma {
   constructor(
@@ -78,7 +78,7 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
   ) {}
 
   listar(
-    { buscar, estado, pagina }: ConsultaTalleresPlataforma,
+    { buscar, estado, personalizados, pagina }: ConsultaTalleresPlataforma,
     ahora: Date,
   ): Promise<ListadoPanelPlataforma> {
     return this.prisma.$transaction(
@@ -122,11 +122,12 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
         for (const fila of alcance) {
           const vigente = vigentes.get(fila.id) ?? null;
           const { plan } = condicionesEnUso(fila, vigente, catalogo);
-          const taller = this.vista(fila, plan, vigente, ahora);
+          const taller = this.vista(fila, plan, vigente, ahora, catalogo);
           porEstado[taller.estado]++;
           porPlan[taller.plan]++;
           if (
             (!estado || taller.estado === estado) &&
+            (!personalizados || taller.personalizado) &&
             (!texto || normalizar(`${taller.nombre} ${taller.subdominio}`).includes(texto))
           ) {
             visibles.push(taller);
@@ -155,34 +156,9 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
           orderBy: { fin: 'desc' },
           select: { fin: true, condiciones: true },
         });
-        const enUso = condicionesEnUso(fila, vigente, await leerCatalogo(tx));
+        const catalogo = await leerCatalogo(tx);
+        const enUso = condicionesEnUso(fila, vigente, catalogo);
         const personal = await this.personal(tx, id);
-        const cobros = await tx.cobro.findMany({
-          where: { tallerId: id },
-          orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
-          take: LIMITE_HISTORIAL,
-          select: {
-            bill: true,
-            estado: true,
-            plan: true,
-            valorCop: true,
-            periodoInicio: true,
-            periodoFin: true,
-            creadoEn: true,
-          },
-        });
-        const dePrueba = await tx.avisoSuscripcion.findMany({
-          where: { tallerId: id },
-          orderBy: { enviadoEn: 'desc' },
-          take: LIMITE_HISTORIAL,
-          select: { tipo: true, enviadoEn: true },
-        });
-        const deCobro = await tx.avisoCobro.findMany({
-          where: { cobro: { tallerId: id } },
-          orderBy: { enviadoEn: 'desc' },
-          take: LIMITE_HISTORIAL,
-          select: { tipo: true, canal: true, enviadoEn: true },
-        });
         const intervenciones = await tx.auditoria.findMany({
           where: { tallerId: id, entidad: 'taller', accion: { startsWith: PREFIJO_PLATAFORMA } },
           orderBy: [{ creadoEn: 'desc' }, { id: 'desc' }],
@@ -202,9 +178,10 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
               enUso.plan,
               vigente,
               ahora,
+              catalogo,
             )
           : null;
-        const taller = this.vista(fila, enUso.plan, vigente, ahora);
+        const taller = this.vista(fila, enUso.plan, vigente, ahora, catalogo);
         return {
           taller,
           creadoEn: fila.creadoEn.toISOString(),
@@ -212,7 +189,7 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
           gratisHasta: fila.gratisHasta?.toISOString() ?? null,
           pruebaVigente: fila.pruebaHasta !== null && fila.pruebaHasta > ahora,
           precioMensualEspecialCop: fila.precioMensualEspecialCop,
-          precioMensualCop: precioMensualDe(fila, await leerPlan(tx, enUso.plan)),
+          precioMensualCop: taller.precioMensualCop,
           precioPlanCop: (await leerPlan(tx, enUso.plan)).precioMensualCop,
           alRetirarGratuidad: sinGratuidad && {
             estado: sinGratuidad.estado,
@@ -226,23 +203,6 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
           limites: limitesDelTaller(enUso, fila.ajustesPlan),
           personal,
           intervenciones: intervenciones.map(aIntervencion),
-          cobros: cobros.map((c) => ({
-            ...c,
-            creadoEn: c.creadoEn.toISOString(),
-            periodoInicio: c.periodoInicio.toISOString(),
-            periodoFin: c.periodoFin.toISOString(),
-          })),
-          avisos: [
-            ...dePrueba.map(({ tipo, enviadoEn }) => ({
-              tipo: tipo.replace(PREFIJO_TELEGRAM, ''),
-              canal: tipo.startsWith(PREFIJO_TELEGRAM) ? 'TELEGRAM' : null,
-              enviadoEn,
-            })),
-            ...deCobro,
-          ]
-            .sort((a, b) => b.enviadoEn.getTime() - a.enviadoEn.getTime())
-            .slice(0, LIMITE_HISTORIAL)
-            .map((aviso) => ({ ...aviso, enviadoEn: aviso.enviadoEn.toISOString() })),
         };
       },
       { isolationLevel: 'RepeatableRead' },
@@ -385,7 +345,10 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
     plan: PlanTaller,
     vigente: PeriodoVigente | null,
     ahora: Date,
+    catalogo: readonly PlanPublico[],
   ): TallerPanel {
+    const datosPlan = catalogo.find((p) => p.plan === plan);
+    if (!datosPlan) throw new Error(`El plan ${plan} no está en el catálogo`);
     const cobertura = fila.periodosPagados[0]?.fin ?? null;
     const ultimo = fila.cobros[0];
     const efectivo = estadoEfectivo(fila, vigente?.fin ?? null, ahora);
@@ -401,12 +364,14 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
       fila.perfilCobro.estado !== 'CANCELADO' &&
       !fila.exentoCobro &&
       estado !== 'SUSPENDIDO'
-        ? new Date(
-            Math.max(
-              ahora.getTime(),
-              fechaDeRenovacion(cobertura).getTime(),
-              fila.gratisHasta?.getTime() ?? 0,
-              fila.pruebaHasta?.getTime() ?? 0,
+        ? corridaQueCobra(
+            new Date(
+              Math.max(
+                ahora.getTime(),
+                fechaDeRenovacion(cobertura).getTime(),
+                fila.gratisHasta?.getTime() ?? 0,
+                fila.pruebaHasta?.getTime() ?? 0,
+              ),
             ),
           )
         : null;
@@ -420,6 +385,10 @@ export class PrismaTalleresPanel implements TalleresPanelPlataforma {
       pruebaHasta: fila.pruebaHasta?.toISOString() ?? null,
       ultimoPago: (ultimo?.aplicadoEn ?? ultimo?.creadoEn)?.toISOString() ?? null,
       proximoCobro: proximoCobro?.toISOString() ?? null,
+      personalizado:
+        fila.precioMensualEspecialCop !== null ||
+        Object.keys(ajustesPlan.parse(fila.ajustesPlan)).length > 0,
+      precioMensualCop: precioMensualDe(fila, datosPlan),
     };
   }
 }

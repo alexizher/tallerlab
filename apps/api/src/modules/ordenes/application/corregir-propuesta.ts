@@ -88,7 +88,9 @@ export class CorregirPropuesta {
         );
       }
       try {
-        await this.propuestas.guardarEdicion(orden, antes, despues, actor.id);
+        await this.borrarFotos(
+          await this.propuestas.guardarEdicion(orden, antes, despues, actor.id),
+        );
         return Result.ok(undefined);
       } catch (error) {
         if (error instanceof VersionDesactualizadaError) continue;

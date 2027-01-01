@@ -11,7 +11,21 @@ import { ErrorApi, peticion } from '@/lib/api';
 
 const sinCambios = () => () => undefined;
 
-export function FormularioClave() {
+interface Destino {
+  readonly ruta: string;
+  readonly entrada: string;
+  readonly textoEntrar: string;
+  readonly ayuda: string;
+}
+
+const TALLER: Destino = {
+  ruta: '/auth/clave',
+  entrada: '/entrar',
+  textoEntrar: 'Entrar al taller',
+  ayuda: 'pide uno nuevo con "¿Olvidaste tu contraseña?" en la pantalla de entrar.',
+};
+
+export function FormularioClave({ destino = TALLER }: { readonly destino?: Destino }) {
   // El token viene después de "#": el navegador no lo manda al servidor.
   const token = useSyncExternalStore(
     sinCambios,
@@ -31,7 +45,7 @@ export function FormularioClave() {
     setEnviando(true);
     setError(null);
     try {
-      await peticion('/auth/clave', z.null(), { metodo: 'POST', cuerpo: { token, password } });
+      await peticion(destino.ruta, z.null(), { metodo: 'POST', cuerpo: { token, password } });
       // Ya usado, el enlace no sirve; igual se quita de la barra y del historial.
       history.replaceState(null, '', window.location.pathname);
       setLista(true);
@@ -52,10 +66,10 @@ export function FormularioClave() {
       <div role="status" className="flex flex-col gap-4">
         <p>Listo, ya tienes contraseña.</p>
         <Link
-          href="/entrar"
+          href={destino.entrada}
           className="rounded-md bg-primary px-4 py-3 text-center font-medium text-primary-foreground hover:bg-primary/90"
         >
-          Entrar al taller
+          {destino.textoEntrar}
         </Link>
       </div>
     );
@@ -63,8 +77,7 @@ export function FormularioClave() {
   if (!token)
     return (
       <p role="alert">
-        Abre el enlace completo que te llegó al correo. Si no funciona, pide uno nuevo con
-        &quot;¿Olvidaste tu contraseña?&quot; en la pantalla de entrar.
+        Abre el enlace completo que te llegó al correo. Si no funciona, {destino.ayuda}
       </p>
     );
 

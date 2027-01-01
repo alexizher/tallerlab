@@ -38,6 +38,7 @@ jobs:
           cache: pnpm
       - run: make instalar
       - run: make pruebas-contratos pruebas-web pruebas-emuladores
+      - run: infra/docker/imagenes-ci.sh postgres:16-alpine
       - run: make cobertura MOTOR=docker
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -51,6 +52,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: infra/docker/imagenes-ci.sh alpine:3.22 node:24-alpine postgres:16-alpine
       # Docker Hub limita las descargas de los runners: SeaweedFS se arma desde su binario
       # publicado, con el nombre que espera compose.
       - run: docker build -f infra/docker/seaweedfs.Dockerfile -t docker.io/chrislusf/seaweedfs:4.51 .

@@ -33,6 +33,8 @@ test('un taller se registra solo, confirma el correo y entra a su subdominio', a
 
 test('con el plan Pro el subdominio queda como respaldo del dominio propio', async ({ page }) => {
   await page.goto(`${urlRaiz()}/registro?plan=PRO`);
+  // Next deja el contenido un instante en una copia oculta y lo muestra después.
+  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
   await expect(page.getByText('Tu propio dominio', { exact: true })).toBeVisible();
   await expect(page.getByText('Elegiste el plan Pro.')).toBeVisible();
   await expect(page.getByLabel('Dirección de respaldo en TallerLab')).toBeVisible();

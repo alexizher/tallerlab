@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leerAjustes, leerPlan } from './formularios';
+import { leerAjustes, leerLimites, leerPlan } from './formularios';
 
 const formulario = (datos: Record<string, string>) => {
   const f = new FormData();
@@ -27,6 +27,17 @@ describe('formularios del panel de plataforma', () => {
       funciones: { INVENTARIO: false, DOMINIO_PROPIO: true },
     });
     expect(leerAjustes(formulario({ usuarios: '', bahias: '', whatsappMes: '' }))).toEqual({});
+  });
+
+  it('un plan personalizado incluye solo lo marcado y exige cada tope', () => {
+    const datos = { usuarios: '3', bahiasSinTope: 'on', whatsappMes: '0', INVENTARIO: 'on' };
+    expect(leerLimites(formulario(datos))).toEqual({
+      usuarios: 3,
+      bahias: null,
+      whatsappMes: 0,
+      funciones: ['INVENTARIO'],
+    });
+    expect(leerLimites(formulario({ ...datos, usuarios: '' }))).toBeNull();
   });
 
   it('lee un plan completo y rechaza uno con el tope vacío', () => {

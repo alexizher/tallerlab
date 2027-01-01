@@ -75,11 +75,6 @@ export class PagoSim {
     return { customerId, cards: [{ franchise: 'visa', mask }] };
   }
 
-  cambiarTarjeta(clienteId: unknown, tokenTarjeta: unknown) {
-    this.tarjetas.set(texto(clienteId), tokenTarjeta);
-    return [{ franchise: 'visa', mask: leerTokenTarjeta(tokenTarjeta).mask }];
-  }
-
   cobrar(datos: Record<string, unknown>): Transaccion {
     const id = this.siguiente++;
     const guardada = this.tarjetas.get(texto(datos.customer_id));

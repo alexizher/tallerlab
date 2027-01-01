@@ -83,6 +83,28 @@ describe('registro de interacciones', () => {
     expect(JSON.stringify(anotada)).not.toContain('no-es-correo');
   });
 
+  it('anota el rechazo de una tarjeta en el navegador, sin sus datos', async () => {
+    await http()
+      .post('/registro')
+      .set('X-Taller', taller.slug)
+      .send({
+        tipo: 'tarjeta-rechazada',
+        visita: VISITA,
+        pagina: '/taller/suscripcion',
+        motivo: 'Datos inválidos 4111 1111 1111 1111',
+      })
+      .expect(204);
+
+    expect(await linea('tarjeta-rechazada')).toEqual({
+      nivel: 'warn',
+      evento: 'tarjeta-rechazada',
+      taller: taller.slug,
+      visita: VISITA,
+      pagina: '/taller/suscripcion',
+      motivo: 'Datos inválidos [número]',
+    });
+  });
+
   it('une el error 500 con su petición', async () => {
     const prisma = app.get(PrismaPlataforma);
     const falla = vi

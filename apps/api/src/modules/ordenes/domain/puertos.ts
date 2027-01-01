@@ -6,6 +6,7 @@ import type {
   ReciboOrden,
   ResumenCalificaciones,
   ResumenOrden,
+  Pagina,
 } from '@tallerlab/contracts';
 import type { TipoMotor } from '@tallerlab/contracts';
 import type { ModeloMoto } from './falla-conocida.js';
@@ -58,7 +59,8 @@ export interface OrdenRepositorio {
     desde: Date;
     hasta: Date;
     placa?: string | undefined;
-  }): Promise<readonly OrdenEntregada[]>;
+    pagina: number;
+  }): Promise<Pagina<OrdenEntregada>>;
   archivo(id: string, cual: 'firma' | number): Promise<string | null>;
   /** Lanza EncuestaYaRespondidaError si la orden ya tiene encuesta. */
   guardarEncuesta(ordenId: string, encuesta: Encuesta): Promise<void>;
@@ -114,9 +116,14 @@ export interface PropuestaRepositorio {
   listar(ordenId: string): Promise<readonly PropuestaRepuesto[]>;
   /** Propuestas que aún bloquean la orden: sin decidir o esperando el pago anticipado. */
   pendientes(ordenId: string): Promise<readonly Propuesta[]>;
-  /** Aprobadas desde que la orden entró a esperar aprobación por última vez. */
+  /**
+   * Aprobadas desde que la orden entró a esperar aprobación por última vez, más las piezas del
+   * cliente que faltan de rondas anteriores.
+   */
   aprobadasDeLaRonda(ordenId: string): Promise<readonly Propuesta[]>;
   stock(repuestoIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
+  /** Guarda la entrega de la pieza del cliente y el posible avance de la orden. */
+  guardarPiezaRecibida(orden: Orden, propuesta: Propuesta): Promise<void>;
   /**
    * Guarda la decisión: propuesta, línea nueva si se aprobó, total, estado e
    * historial de la orden y eventos. Lanza PropuestaYaResueltaError o
@@ -129,12 +136,13 @@ export interface PropuestaRepositorio {
     resueltaPor: string,
     porEnlace?: boolean,
   ): Promise<void>;
+  /** Devuelve las fotos de instalación que quedaron sin línea, para borrar los archivos. */
   guardarEdicion(
     orden: Orden,
     antes: Propuesta,
     despues: Propuesta,
     autorId: string,
-  ): Promise<void>;
+  ): Promise<readonly string[]>;
   reemplazarFotos(
     orden: Orden,
     propuesta: Propuesta,
@@ -178,7 +186,12 @@ export interface PropuestaRepositorio {
   guardarAnticipo(
     orden: Orden,
     propuesta: Propuesta,
-    pago: { metodo: MetodoPago; registradoPor: string; comprobanteKey: string },
+    pago: {
+      metodo: MetodoPago;
+      registradoPor: string;
+      comprobanteKey: string;
+      referencia: string | null;
+    },
   ): Promise<void>;
   /** Propuesta rechazada por falta de pago, con el movimiento de la orden. Mismos errores. */
   guardarCancelacion(orden: Orden, propuesta: Propuesta, resueltaPor: string): Promise<void>;
@@ -230,7 +243,12 @@ export interface CierreRepositorio {
   /** Estado PAGADA, fila de pago (si valor > 0) y auditoría, en una transacción con control de versión. */
   guardarPago(
     orden: Orden,
-    pago: { valor: number; metodo: MetodoPago; registradoPor: string },
+    pago: {
+      valor: number;
+      metodo: MetodoPago;
+      registradoPor: string;
+      referencia: string | null;
+    },
   ): Promise<void>;
   /**
    * Fila de devolución (valor positivo) y auditoría, en una transacción con control de versión:

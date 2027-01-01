@@ -10,11 +10,11 @@ import {
 import Link from 'next/link';
 import { useState } from 'react';
 import { Campo } from '@/components/configuracion/campo';
-import { CamposMotor, type MotorEscogido } from '@/components/moto/campos-motor';
+import { CamposMarcaModelo } from '@/components/moto/campos-marca-modelo';
 import { Button } from '@/components/ui/button';
 import { peticion } from '@/lib/api';
 import { responsableDeDatos, useTaller } from '@/lib/taller';
-import { datosMotor, motorProbable, tipoProbable } from '@/lib/vehiculos';
+import { datosMotor } from '@/lib/vehiculos';
 
 /** Para qué se pide cada dato, quién lo usa y si es obligatorio: se muestra junto a su campo. */
 const USO = {
@@ -48,10 +48,6 @@ export function ReservarInvitado({ paquete, motivo, cupo, origen, alVolver }: Pr
   const responsable = responsableDeDatos(taller) ?? 'el taller';
   const vehiculos = taller?.vehiculos ?? 'AMBOS';
   const [placa, setPlaca] = useState('');
-  const tipo = tipoProbable(placa, vehiculos);
-  const esCarro = tipo === 'CARRO';
-  const [motor, setMotor] = useState<MotorEscogido | null>(null);
-  const [cilindraje, setCilindraje] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [enviadaA, setEnviadaA] = useState<string | null>(null);
@@ -153,28 +149,7 @@ export function ReservarInvitado({ paquete, motivo, cupo, origen, alVolver }: Pr
         required
         ayuda={USO.placa}
       />
-      <Campo
-        etiqueta="Marca"
-        name="marca"
-        placeholder={esCarro ? 'Ribera' : 'Kuntur'}
-        required
-        ayuda={USO.marca}
-      />
-      <Campo
-        etiqueta="Modelo"
-        name="modelo"
-        placeholder={esCarro ? 'Lagos' : 'KMAX 155'}
-        required
-        ayuda={USO.modelo}
-      />
-      <CamposMotor
-        tipo={tipo}
-        motor={motorProbable(motor, tipo)}
-        alCambiarMotor={setMotor}
-        cilindraje={cilindraje}
-        alCambiarCilindraje={setCilindraje}
-        ayuda={USO.cilindraje}
-      />
+      <CamposMarcaModelo placa={placa} invitado={USO} />
       <Campo
         etiqueta="Kilometraje aproximado"
         name="km"

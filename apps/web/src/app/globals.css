@@ -122,4 +122,48 @@
   html {
     @apply font-sans;
   }
+  /* En celular, todo lo que se toca mide al menos 44 px de alto. */
+  @media (width < 48rem) {
+    select,
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'], [type='range']),
+    summary,
+    button[aria-pressed],
+    [data-slot='button'] {
+      min-height: 2.75rem;
+    }
+    [data-slot='button'] {
+      min-width: 2.75rem;
+    }
+    summary {
+      align-content: center;
+    }
+  }
+}
+
+/* Tabla que en celular se lee como lista: cada fila es un bloque de dos columnas, con el nombre
+   de la columna (`data-etiqueta`) encima del dato. */
+@layer components {
+  @media (width < 48rem) {
+    .tabla-apilada thead {
+      @apply sr-only;
+    }
+    .tabla-apilada,
+    .tabla-apilada tbody {
+      display: block;
+    }
+    .tabla-apilada tbody tr {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding-block: 0.5rem;
+    }
+    .tabla-apilada tbody th {
+      grid-column: 1 / -1;
+    }
+    .tabla-apilada tbody td[data-etiqueta]::before {
+      content: attr(data-etiqueta);
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted-foreground);
+    }
+  }
 }

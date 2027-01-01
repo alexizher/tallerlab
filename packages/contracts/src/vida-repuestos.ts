@@ -23,4 +23,12 @@ export const vidaRepuestoOrden = z.object({
   vidaTiempo: z.number().nullable(),
   vidaUnidad: unidadVida,
 });
+/** Lo que el mecánico anotó al poner una pieza: a los cuántos km y cuánto dura. */
+export const cambioAnotado = z.object({
+  descripcion: z.string(),
+  marca: z.string().nullable(),
+  kmInstalacion: z.number().int().nonnegative(),
+  vidaKm: z.number().int().positive(),
+});
+export type CambioAnotado = z.infer<typeof cambioAnotado>;
 export type VidaRepuestoOrden = z.infer<typeof vidaRepuestoOrden>;

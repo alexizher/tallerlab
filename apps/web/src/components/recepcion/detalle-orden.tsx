@@ -9,9 +9,12 @@ import {
   resumenOrden,
 } from '@tallerlab/contracts';
 import { LineaTiempo } from '@/components/linea-tiempo';
+import { FotosInstalacionOrden } from '@/components/instalacion/fotos-instalacion';
 import { PropuestasOrden } from '@/components/propuestas/propuestas-orden';
 import { FichaDeLaMoto } from '@/components/fichas/ficha-de-la-moto';
 import { ProponerRepuesto } from '@/components/propuestas/proponer-repuesto';
+import { RegresoServicios } from './regreso-servicios';
+import { RegresosPendientes } from './regresos-pendientes';
 import { VidaRepuestos } from './vida-repuestos';
 import { CierreTaller } from '@/components/pago/cierre-taller';
 import { Button } from '@/components/ui/button';
@@ -25,6 +28,7 @@ import { useArchivo } from '@/lib/use-archivo';
 import { useCola } from '@/lib/cola';
 import { useSesion } from '@/lib/sesion';
 import { nivelAlLlegar } from '@/lib/vehiculos';
+import { FechaSugerida } from './entrega-sugerida';
 import { ComisionesOrden } from './comisiones-orden';
 import { AsignarMecanico } from './asignar-mecanico';
 import { RegistrarFallaConocida } from './falla-conocida';
@@ -102,6 +106,7 @@ export function DetalleOrden() {
           <p className="text-muted-foreground">
             Recibida con {orden.kmIngreso.toLocaleString('es-CO')} km y {nivelAlLlegar(orden)}
           </p>
+          {esMostrador && <FechaSugerida ordenId={orden.id} version={orden.version} />}
         </div>
       </header>
 
@@ -110,6 +115,10 @@ export function DetalleOrden() {
           <h2 className="font-heading text-lg font-semibold">Falla que reporta el cliente</h2>
           <p className="mt-1">{orden.fallaReportada}</p>
         </section>
+      )}
+
+      {orden.estado !== 'ENTREGADA' && orden.estado !== 'CANCELADA' && (
+        <RegresosPendientes motoId={orden.motoId} conBoton />
       )}
 
       {esAdmin && orden.estado !== 'ENTREGADA' && orden.estado !== 'CANCELADA' && (
@@ -144,10 +153,13 @@ export function DetalleOrden() {
         </p>
       )}
       {diagnostica && <VidaRepuestos orden={orden} alCambiar={setOrden} />}
+      {diagnostica && <RegresoServicios orden={orden} alCambiar={setOrden} />}
       {esMostrador && <CierreTaller orden={orden} alCambiar={setOrden} />}
 
       <FichaDeLaMoto
+        ordenId={orden.id}
         motoId={orden.motoId}
+        km={orden.kmIngreso}
         textoOrden={[
           orden.fallaReportada ?? '',
           ...orden.lineas.map((l) => l.descripcion),
@@ -166,13 +178,20 @@ export function DetalleOrden() {
         <ProponerRepuesto
           ordenId={orden.id}
           motoId={orden.motoId}
+          km={orden.kmIngreso}
           version={orden.version}
           alProponer={() => setVersionPropuestas((v) => v + 1)}
         />
       )}
 
+      <FotosInstalacionOrden
+        ordenId={orden.id}
+        version={orden.version + versionPropuestas}
+        editable={diagnostica && !['ENTREGADA', 'CANCELADA'].includes(orden.estado)}
+      />
+
       {diagnostica && orden.estado !== 'RECIBIDA' && orden.estado !== 'CANCELADA' && (
-        <RegistrarFallaConocida ordenId={orden.id} />
+        <RegistrarFallaConocida ordenId={orden.id} motoId={orden.motoId} />
       )}
 
       <section className="flex flex-col gap-2">

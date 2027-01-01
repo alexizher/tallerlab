@@ -146,7 +146,7 @@ describe('Cotizaciones (integración)', () => {
       .get('/cotizaciones?estado=CONVERTIDA')
       .set('Authorization', a.admin.token)
       .expect(200);
-    expect(listado).toEqual([expect.objectContaining({ id: enviada.id, ordenId: orden.id })]);
+    expect(listado.filas).toEqual([expect.objectContaining({ id: enviada.id, ordenId: orden.id })]);
 
     const { body: rechazada } = await crear().expect(201);
     const rechazar = `/cotizaciones/enlace/${rechazada.token}`;
@@ -168,7 +168,9 @@ describe('Cotizaciones (integración)', () => {
       .get('/cotizaciones?estado=VENCIDA')
       .set('Authorization', a.admin.token)
       .expect(200);
-    expect(listaVencidas).toEqual([expect.objectContaining({ id: segunda.id, estado: 'VENCIDA' })]);
+    expect(listaVencidas.filas).toEqual([
+      expect.objectContaining({ id: segunda.id, estado: 'VENCIDA' }),
+    ]);
 
     const { body: conCambio } = await crear().expect(201);
     const enlaceAnterior = `/cotizaciones/enlace/${conCambio.token}`;

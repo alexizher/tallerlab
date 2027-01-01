@@ -2,6 +2,7 @@
 
 import { NOMBRE_MOTOR, type TipoMotor, tipoMotor, type TipoVehiculo } from '@tallerlab/contracts';
 import { Campo } from '@/components/configuracion/campo';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { rangoCilindraje } from '@/lib/vehiculos';
 
@@ -16,6 +17,7 @@ export function CamposMotor({
   cilindraje,
   alCambiarCilindraje,
   sinDato = false,
+  opciones = [],
   ayuda,
 }: {
   readonly tipo: TipoVehiculo | null;
@@ -25,6 +27,8 @@ export function CamposMotor({
   readonly alCambiarCilindraje: (cilindraje: string) => void;
   /** Al editar un vehículo registrado sin este dato se puede dejar así. */
   readonly sinDato?: boolean;
+  /** Cilindrajes en que se vende el modelo escogido: con más de uno, se toca el que es. */
+  readonly opciones?: readonly number[];
   readonly ayuda?: string;
 }) {
   const { min, max } = rangoCilindraje(tipo);
@@ -61,6 +65,29 @@ export function CamposMotor({
           required
           {...(ayuda ? { ayuda } : {})}
         />
+      )}
+      {motor !== 'ELECTRICO' && opciones.length > 1 && (
+        <div
+          role="group"
+          aria-label="Escoge el cilindraje"
+          className="flex flex-wrap items-center gap-2 sm:col-span-full"
+        >
+          <span className="w-full text-sm text-muted-foreground sm:w-auto">
+            Este modelo viene en varios motores:
+          </span>
+          {opciones.map((cc) => (
+            <Button
+              key={cc}
+              type="button"
+              variant={cilindraje === String(cc) ? 'default' : 'outline'}
+              aria-pressed={cilindraje === String(cc)}
+              className="h-11 px-4"
+              onClick={() => alCambiarCilindraje(String(cc))}
+            >
+              {cc} cc
+            </Button>
+          ))}
+        </div>
       )}
     </>
   );

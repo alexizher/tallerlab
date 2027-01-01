@@ -17,7 +17,8 @@ const EJEMPLOS = new Set([
 ]);
 
 /** Recorridos de Playwright que revisan el comportamiento de una pantalla, no un flujo completo. */
-const PANTALLAS = 'landing|controles-escritorio|instalar-perfil|sesion-estable|comprobante-previa';
+const PANTALLAS =
+  'landing|controles-escritorio|instalar-perfil|sesion-estable|comprobante-previa|sesion-plataforma|ingreso-taller|celular-taller|historial-panel|primer-ingreso';
 const PRUEBAS_POR_ENTREGA = {
   1: /^(apps\/api\/(src|test)|packages\/contracts\/src)\/.*spec\.ts$/,
   2: new RegExp(`^(apps/web/src/.*\\.spec\\.tsx?|apps/e2e/tests/(${PANTALLAS})\\.spec\\.ts)$`),
@@ -67,6 +68,23 @@ for (const defecto of defectos) cambiar(defecto.archivo, (texto) => conDefecto(t
 // El mínimo de cobertura lo mide el docente: con las pruebas por escribir siempre fallaría.
 if (entregas.includes('1'))
   cambiar('apps/api/vitest.config.ts', (t) => t.replace(/^ *thresholds: .*\n/m, ''));
+// Las historias citan las pruebas retiradas y dicen cuáles faltan: esa búsqueda es del estudiante.
+const retiradas = new Set(faltantes);
+const historiasCopiadas = versionados.filter((a) => /^docs\/historias\/.*\.md$/.test(a));
+for (const historia of historiasCopiadas)
+  cambiar(historia, (texto) =>
+    texto
+      .replace(/ Sin prueba[^.\n]*\./g, '')
+      .replace(/ Un criterio marcado como "Sin prueba"[\s\S]*?si ya existe\./, '')
+      .replace(/^Dónde está:[\s\S]*?(?=\n\n|\n*(?![\s\S]))/gm, (lista) => {
+        const partes = lista.replace(/\.$/, '').split(/([;,]\s+)/);
+        const quedan = partes.filter((p, i) => {
+          const cita = i % 2 === 0 ? p : (partes[i + 1] ?? '');
+          return !retiradas.has(/`([^`]+)`/.exec(cita)?.[1] ?? '');
+        });
+        return `${quedan.join('').trim()}.`;
+      }),
+  );
 // Los estudiantes no deben ver el enlace a la guía del docente ni sus comandos.
 cambiar('README.md', (t) => t.replace(/<!-- docente -->[\s\S]*?<!-- \/docente -->\n*/g, ''));
 cambiar('Makefile', (t) => t.replace(/^# Docente\n[\s\S]*?^# Fin docente\n*/m, ''));

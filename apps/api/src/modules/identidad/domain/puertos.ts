@@ -142,6 +142,8 @@ export const USUARIO_REPOSITORIO = Symbol('UsuarioRepositorio');
 export interface DireccionesApp {
   /** Página donde el personal pone su contraseña con el token del correo. */
   definirClave(token: string): Promise<string>;
+  /** La misma página para el panel de plataforma, en el dominio raíz. */
+  definirClavePanel(token: string): string;
   acceso(token: string): Promise<string>;
 }
 

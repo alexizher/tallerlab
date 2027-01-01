@@ -1,11 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import { modelosDelTipo, modelosDeMarca } from './campos-marca-modelo';
 
+const SIN_CONTEO = { otrosCilindrajes: [], frecuencia: 0 };
+
 const catalogo = [
-  { tipo: 'MOTO', marca: 'MXT', modelo: 'BRS 125', motor: 'GASOLINA', cilindraje: 125 },
-  { tipo: 'MOTO', marca: 'Kuntur', modelo: 'KMAX 155', motor: 'GASOLINA', cilindraje: 155 },
-  { tipo: 'CARRO', marca: 'Nativa', modelo: 'Civil', motor: 'GASOLINA', cilindraje: 1799 },
-  { tipo: 'MOTO', marca: 'Nativa', modelo: 'NB 125F', motor: 'GASOLINA', cilindraje: 125 },
+  {
+    tipo: 'MOTO',
+    marca: 'MXT',
+    modelo: 'BRS 125',
+    motor: 'GASOLINA',
+    cilindraje: 125,
+    ...SIN_CONTEO,
+  },
+  {
+    tipo: 'MOTO',
+    marca: 'Kuntur',
+    modelo: 'KMAX 155',
+    motor: 'GASOLINA',
+    cilindraje: 155,
+    ...SIN_CONTEO,
+  },
+  {
+    tipo: 'CARRO',
+    marca: 'Nativa',
+    modelo: 'Civil',
+    motor: 'GASOLINA',
+    cilindraje: 1799,
+    ...SIN_CONTEO,
+  },
+  {
+    tipo: 'MOTO',
+    marca: 'Nativa',
+    modelo: 'NB 125F',
+    motor: 'GASOLINA',
+    cilindraje: 125,
+    ...SIN_CONTEO,
+  },
 ] as const;
 
 describe('modelosDelTipo', () => {

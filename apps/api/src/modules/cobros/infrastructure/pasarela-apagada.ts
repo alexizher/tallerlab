@@ -11,14 +11,13 @@ const TARJETA_PRUEBA = { marca: 'Visa', ultimosCuatro: '4242' } as const;
 export class PasarelaApagada implements PasarelaPago {
   constructor(private readonly produccion: boolean) {}
 
+  preparar(): Promise<void> {
+    return this.permitirSimulacion();
+  }
+
   async crearCliente() {
     await this.permitirSimulacion();
     return { clienteId: `prueba-${randomUUID()}`, ...TARJETA_PRUEBA };
-  }
-
-  async agregarTarjeta() {
-    await this.permitirSimulacion();
-    return TARJETA_PRUEBA;
   }
 
   async cobrar({ bill, valorCop }: SolicitudCobro): Promise<ResultadoPasarela> {

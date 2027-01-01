@@ -28,6 +28,9 @@ import { Throttle } from '@nestjs/throttler';
 import {
   ajusteVidaRepuesto,
   type AjusteVidaRepuesto,
+  type AjusteRegreso,
+  ajusteRegreso,
+  type RegresoServicio,
   type VidaRepuestoOrden,
   asignarMecanico,
   type ConsultaEntregadas,
@@ -47,6 +50,7 @@ import {
   type ResumenOrden,
   type ResumenPagos,
   transicionOrden,
+  type Pagina,
 } from '@tallerlab/contracts';
 import type { z } from 'zod';
 import { ZodValidationPipe } from '../../../shared/infrastructure/http/zod-validation.pipe.js';
@@ -152,10 +156,10 @@ export class OrdenesController {
   /** Historial de entregadas. Va antes de ':id' para que no lo tome como orden. */
   @Get('entregadas')
   @Roles('ADMIN', 'RECEPCION')
-  async entregadas(
+  entregadas(
     @Query(new ZodValidationPipe(consultaEntregadas)) consulta: ConsultaEntregadas,
-  ): Promise<OrdenEntregada[]> {
-    return [...(await this.listar.entregadas(consulta))];
+  ): Promise<Pagina<OrdenEntregada>> {
+    return this.listar.entregadas(consulta);
   }
 
   @Patch(':id/mecanico')
@@ -238,7 +242,7 @@ export class OrdenesController {
     @Body(new ZodValidationPipe(registrarPago)) dto: z.infer<typeof registrarPago>,
     @UsuarioActual() actor: UsuarioAutenticado,
   ): Promise<ResumenOrden> {
-    const resultado = await this.cierre.registrarPago(actor, id, dto.metodo, dto.version);
+    const resultado = await this.cierre.registrarPago(actor, id, dto);
     if (!resultado.ok) throw errorHttp(resultado.error);
     return this.resumenDe(actor, id);
   }
@@ -421,6 +425,31 @@ export class OrdenesController {
     @UsuarioActual() actor: UsuarioAutenticado,
   ): Promise<void> {
     const resultado = await this.vidas.guardar(actor, id, lineaId, dto);
+    if (!resultado.ok) throw errorHttp(resultado.error);
+  }
+
+  /** Cuándo debe volver el vehículo por cada servicio. */
+  @Get(':id/servicios/regreso')
+  @Roles('ADMIN', 'MECANICO', 'RECEPCION')
+  async regresosServicios(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @UsuarioActual() actor: UsuarioAutenticado,
+  ): Promise<readonly RegresoServicio[]> {
+    const resultado = await this.vidas.listarRegresos(actor, id);
+    if (!resultado.ok) throw errorHttp(resultado.error);
+    return resultado.value;
+  }
+
+  @Put(':id/servicios/:lineaId/regreso')
+  @HttpCode(204)
+  @Roles('ADMIN', 'MECANICO')
+  async guardarRegreso(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('lineaId', new ParseUUIDPipe()) lineaId: string,
+    @Body(new ZodValidationPipe(ajusteRegreso)) dto: AjusteRegreso,
+    @UsuarioActual() actor: UsuarioAutenticado,
+  ): Promise<void> {
+    const resultado = await this.vidas.guardarRegreso(actor, id, lineaId, dto);
     if (!resultado.ok) throw errorHttp(resultado.error);
   }
 

@@ -1,6 +1,6 @@
-import type { ModeloMoto } from '@tallerlab/contracts';
+import type { ModeloSugerido } from '@tallerlab/contracts';
 
-const clave = (m: ModeloMoto): string =>
+const clave = (m: ModeloSugerido): string =>
   `${m.tipo}|${m.marca.trim().toLowerCase()}|${m.modelo.trim().toLowerCase().replace(/\s+/g, ' ')}`;
 
 /**
@@ -9,10 +9,10 @@ const clave = (m: ModeloMoto): string =>
  * Así un modelo escrito a mano la primera vez se sugiere la siguiente.
  */
 export function unirCatalogo(
-  conocidos: readonly ModeloMoto[],
-  registrados: readonly ModeloMoto[],
-): ModeloMoto[] {
-  const vistos = new Map<string, ModeloMoto>();
+  conocidos: readonly ModeloSugerido[],
+  registrados: readonly ModeloSugerido[],
+): ModeloSugerido[] {
+  const vistos = new Map<string, ModeloSugerido>();
   for (const m of [...conocidos, ...registrados]) {
     const limpio = { ...m, marca: m.marca.trim(), modelo: m.modelo.trim() };
     if (limpio.marca && limpio.modelo && !vistos.has(clave(limpio)))

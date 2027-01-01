@@ -1,7 +1,7 @@
 import { procedenciaDe } from '@tallerlab/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import { type ReciboOrden, unidadVida } from '@tallerlab/contracts';
-import { proximoCambio } from '../../../shared/domain/vida-instalada.js';
+import { cuandoVuelve, proximoCambio } from '../../../shared/domain/vida-instalada.js';
 import { nombreInstalado } from '../../../shared/infrastructure/nombre-instalado.js';
 import { PrismaTaller } from '../../../shared/infrastructure/prisma/prisma-taller.service.js';
 import type { ReciboRepositorio } from '../domain/puertos.js';
@@ -87,6 +87,7 @@ export class PrismaRecibo implements ReciboRepositorio {
         registradoEn: p.registradoEn.toISOString(),
         recibidoPor: nombreDe(p.usuario),
         conComprobante: p.comprobanteKey !== null,
+        referencia: p.referencia,
       })),
       entregadoPor: quienEntrego ? nombreDe(quienEntrego) : null,
       repuestos: instalados.map((i) => ({
@@ -99,6 +100,19 @@ export class PrismaRecibo implements ReciboRepositorio {
           kmDiario,
         ),
       })),
+      regresos: orden.lineas.flatMap((l) =>
+        l.tipo === 'MANO_OBRA'
+          ? (cuandoVuelve(
+              l.descripcion,
+              {
+                ...l,
+                kmInstalacion: orden.kmIngreso,
+                vidaUnidad: unidadVida.parse(l.vidaUnidad),
+              },
+              l.regresoSinCosto,
+            ) ?? [])
+          : [],
+      ),
     };
   }
 }

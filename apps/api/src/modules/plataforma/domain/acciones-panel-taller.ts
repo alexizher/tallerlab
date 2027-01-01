@@ -1,9 +1,11 @@
-import type {
-  AccionPanelTaller,
-  AjustesPlan,
-  EstadoPanelTaller,
-  FichaPanelPlataforma,
-  RestriccionPanel,
+import {
+  type AccionPanelTaller,
+  type AjustesPlan,
+  type EstadoPanelTaller,
+  type FichaPanelPlataforma,
+  funcionPlan,
+  type LimitesPlan,
+  type RestriccionPanel,
 } from '@tallerlab/contracts';
 import { Result } from '../../../shared/domain/result.js';
 import { tieneGratuidad, type EstadoTaller } from '../../../shared/domain/estado-taller.js';
@@ -46,6 +48,15 @@ export function prepararAccionPanel(
     return Result.ok({ precioMensualEspecialCop: accion.valorCop });
   }
   if (accion.tipo === 'AJUSTAR_LIMITES') return Result.ok({ ajustesPlan: accion.ajustes });
+  if (accion.tipo === 'PERSONALIZAR_PLAN') {
+    return Result.ok({
+      ajustesPlan: ajustesCompletos(accion.limites),
+      precioMensualEspecialCop: accion.valorCop,
+    });
+  }
+  if (accion.tipo === 'QUITAR_PERSONALIZADO') {
+    return Result.ok({ ajustesPlan: {}, precioMensualEspecialCop: null });
+  }
   if (accion.tipo === 'CAMBIAR_PLAN') {
     if (accion.cuando === 'AHORA') return Result.ok({ plan: accion.plan, planSiguiente: null });
     if (!taller.coberturaPagada) return Result.fail('SIN_PERIODO');
@@ -86,6 +97,16 @@ export function prepararAccionPanel(
     pruebaHasta: new Date(desde.getTime() + accion.dias * DIA_MS),
     ...(vigente ? {} : { modoAcceso: 'AUTOMATICO' }),
   });
+}
+
+/** Fija cada límite y función, también las que no incluye: así un cambio del plan no lo altera. */
+function ajustesCompletos({ funciones, ...topes }: LimitesPlan): AjustesPlan {
+  return {
+    ...topes,
+    funciones: Object.fromEntries(
+      funcionPlan.options.map((funcion) => [funcion, funciones.includes(funcion)]),
+    ),
+  };
 }
 
 /** Por qué el taller no puede escribir; null si puede. */

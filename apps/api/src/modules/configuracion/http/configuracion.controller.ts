@@ -5,8 +5,10 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   NotFoundException,
   Patch,
+  Post,
   Put,
   StreamableFile,
   UploadedFile,
@@ -19,18 +21,44 @@ import {
   actualizarConfiguracion,
   type ConfiguracionTaller as Vista,
   type DatosPagoTaller,
+  type OmitirPasos,
+  omitirPasos,
+  type PrimerosPasos as VistaPrimerosPasos,
+  puedeRecibirReservas,
   type VitrinaTaller,
 } from '@tallerlab/contracts';
 import type { z } from 'zod';
 import { Publico, Roles } from '../../../shared/infrastructure/auth/decoradores.js';
 import { ZodValidationPipe } from '../../../shared/infrastructure/http/zod-validation.pipe.js';
 import { MAX_BYTES_IMAGEN } from '../../../shared/infrastructure/imagenes.js';
+import { Bahias } from '../application/bahias.js';
+import { PrimerosPasos } from '../application/primeros-pasos.js';
 import { ConfiguracionTaller } from '../application/configuracion-taller.js';
 import { errorHttp } from './errores.js';
 
 @Controller('configuracion')
 export class ConfiguracionController {
-  constructor(private readonly configuracion: ConfiguracionTaller) {}
+  constructor(
+    private readonly configuracion: ConfiguracionTaller,
+    private readonly bahias: Bahias,
+    private readonly primerosPasos: PrimerosPasos,
+  ) {}
+
+  /** Lo que le falta a un taller nuevo para quedar listo. */
+  @Get('primeros-pasos')
+  @Roles('ADMIN')
+  obtenerPrimerosPasos(): Promise<VistaPrimerosPasos> {
+    return this.primerosPasos.obtener();
+  }
+
+  @Post('primeros-pasos/omitir')
+  @HttpCode(200)
+  @Roles('ADMIN')
+  omitirPrimerosPasos(
+    @Body(new ZodValidationPipe(omitirPasos)) { pasos }: OmitirPasos,
+  ): Promise<VistaPrimerosPasos> {
+    return this.primerosPasos.omitir(pasos);
+  }
 
   /** Cualquier usuario con sesión: el cliente necesita la llave y el banco para pagar. */
   @Get()
@@ -50,7 +78,7 @@ export class ConfiguracionController {
   @Get('vitrina')
   @Publico()
   async vitrina(): Promise<VitrinaTaller> {
-    const c = await this.configuracion.obtener();
+    const [c, bahias] = await Promise.all([this.configuracion.obtener(), this.bahias.listar()]);
     // Los datos del responsable son públicos por ley: van en la política de privacidad.
     return {
       nombre: c.nombre,
@@ -64,6 +92,10 @@ export class ConfiguracionController {
       logoUrl: c.logoUrl,
       colorPrimario: c.colorPrimario,
       colorSecundario: c.colorSecundario,
+      ingresoTitulo: c.ingresoTitulo,
+      ingresoTexto: c.ingresoTexto,
+      recibeReservas: puedeRecibirReservas(c.horario, bahias.filter((b) => b.activa).length),
+      recibeBreb: c.tieneQr || c.llaveBreb !== null,
     };
   }
 

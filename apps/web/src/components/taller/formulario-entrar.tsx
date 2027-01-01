@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -72,6 +72,7 @@ export function FormularioEntrar() {
           name="email"
           type="email"
           autoComplete="username"
+          className="h-11 px-3"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -85,7 +86,7 @@ export function FormularioEntrar() {
             name="password"
             type={claveVisible ? 'text' : 'password'}
             autoComplete="current-password"
-            className="pr-12"
+            className="h-11 pr-12 pl-3"
             required
           />
           <Button
@@ -106,13 +107,14 @@ export function FormularioEntrar() {
           {error}
         </p>
       )}
-      <Button type="submit" size="lg" disabled={enviando}>
+      <Button type="submit" disabled={enviando} className="relative h-11 w-full font-semibold">
         {enviando ? 'Entrando…' : 'Entrar'}
+        {!enviando && <ArrowRight aria-hidden="true" className="absolute right-3 size-4" />}
       </Button>
       <button
         type="button"
         onClick={() => void olvide()}
-        className="self-start text-sm text-primary underline underline-offset-4"
+        className="self-start text-sm text-foreground underline decoration-primary underline-offset-4"
       >
         ¿Olvidaste tu contraseña?
       </button>

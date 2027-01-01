@@ -75,6 +75,7 @@ export class PrismaAltaTalleres implements AltaTalleres {
         nit: entrada.nit,
         vehiculos: entrada.vehiculos,
         correoContacto: entrada.email,
+        whatsapp: entrada.whatsapp,
       },
     });
     await tx.membresia.create({

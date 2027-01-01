@@ -1,3 +1,9 @@
+import {
+  corridaQueCobra,
+  fechaDeRenovacion,
+  HORA_COBRO,
+} from '../../../shared/domain/estado-taller.js';
+
 const DIA_MS = 24 * 60 * 60 * 1000;
 const DIAS_ENTRE_INTENTOS = [1, 3] as const;
 
@@ -16,7 +22,21 @@ export function siguientePeriodo(coberturaHasta: Date | null, ahora: Date): Peri
   return { inicio, fin };
 }
 
-export { fechaDeRenovacion } from '../../../shared/domain/estado-taller.js';
+export { corridaQueCobra, fechaDeRenovacion, HORA_COBRO };
+
+/** La prueba y la cortesía vigentes aplazan el cobro automático. */
+export function proximaRenovacion(
+  pagadoHasta: Date,
+  { pruebaHasta, gratisHasta }: { pruebaHasta: Date | null; gratisHasta: Date | null },
+): Date {
+  return new Date(
+    Math.max(
+      fechaDeRenovacion(pagadoHasta).getTime(),
+      pruebaHasta?.getTime() ?? 0,
+      gratisHasta?.getTime() ?? 0,
+    ),
+  );
+}
 
 type DecisionTrasFallo =
   | { readonly tipo: 'REINTENTAR'; readonly proximoReintento: Date }

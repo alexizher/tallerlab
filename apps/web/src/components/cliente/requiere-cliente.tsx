@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { recordarPagina } from '@/lib/destino-tras-entrar';
 import { useSesion } from '@/lib/sesion';
 
 const NOMBRE_ROL: Record<string, string> = {
@@ -20,7 +21,9 @@ export function RequiereCliente({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (estado.tipo === 'anonimo') router.replace('/ingresar');
+    if (estado.tipo !== 'anonimo') return;
+    recordarPagina(window.location.pathname + window.location.hash);
+    router.replace('/ingresar');
   }, [estado, router]);
 
   if (estado.tipo === 'activa' && estado.sesion.usuario.rol !== 'CLIENTE') {

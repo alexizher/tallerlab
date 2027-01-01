@@ -29,6 +29,9 @@ import {
   type Moto,
   type PerfilCliente as Perfil,
   type SolicitudBorrado,
+  consultaClientes,
+  type ConsultaClientes,
+  type Pagina,
 } from '@tallerlab/contracts';
 import { esAdmin, type UsuarioAutenticado } from '../../../shared/domain/index.js';
 import { Roles, UsuarioActual } from '../../../shared/infrastructure/auth/decoradores.js';
@@ -71,6 +74,17 @@ export class ClientesController {
     const verArchivados = archivados === '1';
     if (verArchivados && !esAdmin(usuario)) throw new ForbiddenException();
     return this.directorio.buscar(q ?? '', usuario.rol, verArchivados);
+  }
+
+  /** Lista por páginas del panel de clientes. */
+  @Get('lista')
+  @Roles('ADMIN', 'RECEPCION')
+  lista(
+    @Query(new ZodValidationPipe(consultaClientes)) consulta: ConsultaClientes,
+    @UsuarioActual() usuario: UsuarioAutenticado,
+  ): Promise<Pagina<ClienteEnTaller>> {
+    if (consulta.archivados && !esAdmin(usuario)) throw new ForbiddenException();
+    return this.directorio.pagina(consulta, usuario.rol);
   }
 
   @Get('yo')

@@ -87,6 +87,47 @@ describe('Propuesta', () => {
     expect(hayStockPara([del(null, 1)], new Map())).toBe(false);
   });
 
+  describe('pieza que trae el cliente', () => {
+    const AHORA = new Date('2026-12-29T15:00:00Z');
+    const delCliente = Propuesta.desde({
+      ...base,
+      repuestoId: null,
+      procedencia: 'TRAIDO_POR_CLIENTE',
+      precioUnitario: 0,
+      estado: 'APROBADA',
+    });
+
+    it('la orden la espera hasta que recepción la reciba', () => {
+      const recibida = delCliente.recibirPieza('recepcion', AHORA);
+
+      expect(hayStockPara([delCliente], new Map())).toBe(false);
+      expect(recibida.ok && hayStockPara([recibida.value], new Map())).toBe(true);
+      expect(recibida.ok && recibida.value.datos).toMatchObject({
+        piezaEntregadaEn: AHORA,
+        piezaRecibidaPor: 'recepcion',
+      });
+    });
+
+    it('no se recibe dos veces, ni rechazada, ni si no la trae el cliente', () => {
+      const recibida = delCliente.recibirPieza('recepcion', AHORA);
+      const rechazada = Propuesta.desde({ ...delCliente.datos, estado: 'RECHAZADA' });
+      const delTaller = Propuesta.desde({ ...base, estado: 'APROBADA' });
+
+      expect(recibida.ok && recibida.value.recibirPieza('otro', AHORA)).toEqual({
+        ok: false,
+        error: 'PIEZA_YA_RECIBIDA',
+      });
+      expect(rechazada.recibirPieza('recepcion', AHORA)).toEqual({
+        ok: false,
+        error: 'YA_RESUELTA',
+      });
+      expect(delTaller.recibirPieza('recepcion', AHORA)).toEqual({
+        ok: false,
+        error: 'NO_LA_TRAE_EL_CLIENTE',
+      });
+    });
+  });
+
   it('la mano de obra entra como línea de mano de obra y no pide stock', () => {
     const mano = Propuesta.desde({
       ...base,

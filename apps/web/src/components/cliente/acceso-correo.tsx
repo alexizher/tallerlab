@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { destinoTrasEntrar } from '@/lib/reserva-pendiente';
+import { destinoTrasEntrar } from '@/lib/destino-tras-entrar';
 import { useSesion } from '@/lib/sesion';
 
 export function AccesoCorreo() {

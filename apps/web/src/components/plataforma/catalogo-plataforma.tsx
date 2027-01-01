@@ -7,6 +7,7 @@ import {
   type CatalogoPanel,
   catalogoPanel,
   type PlanPublico,
+  type PlanTaller,
   planTaller,
 } from '@tallerlab/contracts';
 import { type FormEvent, type ReactNode, useCallback, useState } from 'react';
@@ -19,6 +20,10 @@ import { useNombresPlan } from './catalogo-contexto';
 import { CLASE_SELECT, RUTA, textoError } from './comun';
 import { leerPlan } from './formularios';
 import { Historial } from './historial';
+import { Paginacion, usePaginas } from '@/components/paginacion';
+import { Pestanas } from './pestanas';
+
+const CAMBIOS_POR_PAGINA = 10;
 
 type Guardar = (ruta: string, cuerpo: unknown) => Promise<void>;
 
@@ -34,6 +39,7 @@ export function CatalogoPlataforma({
   readonly salir: () => void;
   readonly alCambiar: (catalogo: CatalogoPanel) => void;
 }) {
+  const [parte, setParte] = useState<PlanTaller | 'PRUEBA' | 'CAMBIOS'>('BASICO');
   const guardar: Guardar = async (ruta, cuerpo) => {
     try {
       alCambiar(
@@ -45,22 +51,44 @@ export function CatalogoPlataforma({
     }
   };
   return (
-    <div className="space-y-6">
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        {catalogo.planes.map((plan) => (
-          <EditorPlan key={plan.plan} plan={plan} guardar={guardar} />
-        ))}
+    <div className="space-y-5">
+      <h2 className="font-heading text-2xl font-semibold">Planes y prueba</h2>
+      <Pestanas
+        nombre="Partes del catálogo"
+        opciones={[
+          ...catalogo.planes.map(({ plan, nombre }) => [plan, nombre] as const),
+          ['PRUEBA', 'Prueba gratis'],
+          ['CAMBIOS', 'Cambios'],
+        ]}
+        actual={parte}
+        alElegir={setParte}
+      />
+      {/* Ocultos y no desmontados: cambiar de pestaña no borra lo que se esté escribiendo. */}
+      {catalogo.planes.map((plan) => (
+        <div key={plan.plan} hidden={parte !== plan.plan} className="max-w-3xl">
+          <EditorPlan plan={plan} guardar={guardar} />
+        </div>
+      ))}
+      <div hidden={parte !== 'PRUEBA'} className="max-w-3xl">
+        <EditorPrueba prueba={catalogo.prueba} guardar={guardar} />
       </div>
-      <EditorPrueba prueba={catalogo.prueba} guardar={guardar} />
-      <section className="space-y-2 rounded-xl border bg-card p-4 sm:p-5">
-        <h2 className="font-heading text-xl font-semibold">Cambios del catálogo</h2>
-        {catalogo.cambios.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Sin cambios registrados.</p>
-        ) : (
-          <Historial intervenciones={catalogo.cambios} />
-        )}
-      </section>
+      {parte === 'CAMBIOS' && <CambiosCatalogo cambios={catalogo.cambios} />}
     </div>
+  );
+}
+
+function CambiosCatalogo({ cambios }: { readonly cambios: CatalogoPanel['cambios'] }) {
+  const { visibles, paginacion } = usePaginas(cambios, CAMBIOS_POR_PAGINA);
+  return (
+    <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
+      <h3 className="font-heading text-xl font-semibold">Cambios del catálogo</h3>
+      {cambios.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Sin cambios registrados.</p>
+      ) : (
+        <Historial intervenciones={visibles} />
+      )}
+      <Paginacion nombre="Páginas de cambios" {...paginacion} />
+    </section>
   );
 }
 
@@ -109,11 +137,11 @@ function FormularioConfirmado<T>({
 
   return (
     <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
-      <h2 className="font-heading text-xl font-semibold">{titulo}</h2>
+      <h3 className="font-heading text-xl font-semibold">{titulo}</h3>
       <form aria-label={titulo} onSubmit={revisar}>
         <fieldset disabled={porConfirmar !== null} className="grid gap-3 sm:grid-cols-2">
           {children}
-          <label className="space-y-1 text-sm sm:col-span-2">
+          <label className="flex flex-col gap-1 text-sm sm:col-span-2">
             <span>Motivo</span>
             <Input name="motivo" minLength={3} maxLength={500} required />
           </label>
@@ -170,11 +198,11 @@ function EditorPlan({ plan, guardar }: { readonly plan: PlanPublico; readonly gu
         'Los talleres en prueba o gratuitos sin periodo pagado toman los límites nuevos al guardar.'
       }
     >
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Nombre</span>
         <Input name="nombre" defaultValue={plan.nombre} minLength={2} maxLength={40} required />
       </label>
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Precio mensual en COP, IVA incluido</span>
         <Input
           name="precioMensualCop"
@@ -226,7 +254,7 @@ function EditorPrueba({
           ))}
         </select>
       </label>
-      <label className="space-y-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm">
         <span>Días de prueba (0 = sin prueba)</span>
         <Input name="dias" type="number" min={0} max={365} defaultValue={prueba.dias} required />
       </label>

@@ -47,6 +47,13 @@ export class AuthGuard implements CanActivate {
       });
       if (!membresia) throw new UnauthorizedException('Inicia sesión para continuar');
     }
+    // Quitarle el acceso a alguien del panel vale de inmediato también dentro de los talleres.
+    if (usuario.rol === 'SUPERADMIN') {
+      const vigente = await this.prisma.usuario.count({
+        where: { id: usuario.id, activo: true, superadmin: true },
+      });
+      if (!vigente) throw new UnauthorizedException('Inicia sesión para continuar');
+    }
     request.usuario = usuario;
 
     const roles = this.reflector.getAllAndOverride<Rol[] | undefined>(ROLES_PERMITIDOS, objetivos);

@@ -261,6 +261,142 @@ describe('Repuestos adicionales y aprobación (integración)', () => {
     expect((await orden()).estado).toBe('ESPERANDO_REPUESTO');
   });
 
+  describe('pieza que trae el cliente', () => {
+    const DEL_CLIENTE = {
+      descripcion: 'Bombillo delantero',
+      procedencia: 'TRAIDO_POR_CLIENTE',
+      marca: 'Luzco',
+      cantidad: 1,
+      precioUnitario: 0,
+    };
+    const recibir = (id: string, token = recepcion.token) =>
+      http().post(`/propuestas/${id}/pieza-recibida`).set('Authorization', token);
+
+    it('espera la pieza y sigue a reparación cuando recepción la recibe', async () => {
+      const { body } = await proponer(DEL_CLIENTE).expect(201);
+      await decidir(body.id, true, ana.token, 0).expect(204);
+      expect((await orden()).estado).toBe('ESPERANDO_REPUESTO');
+
+      await recibir(body.id).expect(204);
+
+      expect((await orden()).estado).toBe('EN_REPARACION');
+      const fila = await prisma.propuestaRepuesto.findUniqueOrThrow({ where: { id: body.id } });
+      expect(fila.piezaEntregadaEn).toBeInstanceOf(Date);
+      expect(fila.piezaRecibidaPor).toBe(recepcion.id);
+      expect(
+        await prisma.auditoria.findFirst({
+          where: { accion: 'RECIBIR_PIEZA_CLIENTE', entidadId: body.id },
+        }),
+      ).toMatchObject({ usuarioId: recepcion.id });
+      await recibir(body.id).expect(409);
+    });
+
+    it('si ya estaba en el taller al proponerla, no hay espera', async () => {
+      const { body } = await proponer({ ...DEL_CLIENTE, piezaEnTaller: true }).expect(201);
+      const lista = await http()
+        .get(`/ordenes/${ordenId}/propuestas`)
+        .set('Authorization', ana.token)
+        .expect(200);
+      expect(lista.body[0].piezaEntregadaEn).toEqual(expect.any(String));
+
+      await decidir(body.id, true, ana.token, 0).expect(204);
+
+      expect((await orden()).estado).toBe('EN_REPARACION');
+      const fila = await prisma.propuestaRepuesto.findUniqueOrThrow({ where: { id: body.id } });
+      expect(fila.piezaRecibidaPor).toBe(meca.id);
+    });
+
+    it('recibida antes de que el cliente confirme, la orden sigue esperando su respuesta', async () => {
+      const { body } = await proponer(DEL_CLIENTE).expect(201);
+
+      await recibir(body.id).expect(204);
+      expect((await orden()).estado).toBe('ESPERANDO_APROBACION');
+
+      await decidir(body.id, true, ana.token, 0).expect(204);
+      expect((await orden()).estado).toBe('EN_REPARACION');
+    });
+
+    it('sigue esperando si falta otra pieza de la misma ronda', async () => {
+      const una = await proponer(DEL_CLIENTE).expect(201);
+      const otra = await proponer({ ...DEL_CLIENTE, descripcion: 'Espejo izquierdo' }).expect(201);
+      await decidir(una.body.id, true, ana.token, 0).expect(204);
+      await decidir(otra.body.id, true, ana.token, 0).expect(204);
+
+      await recibir(una.body.id).expect(204);
+      expect((await orden()).estado).toBe('ESPERANDO_REPUESTO');
+
+      await recibir(otra.body.id).expect(204);
+      expect((await orden()).estado).toBe('EN_REPARACION');
+    });
+
+    it('la pieza que falta se sigue esperando aunque se apruebe otra ronda', async () => {
+      const delTaller = await proponer({ repuestoId: pastillas }).expect(201);
+      await decidir(delTaller.body.id, true).expect(204);
+      const delCliente = await proponer(DEL_CLIENTE).expect(201);
+      await decidir(delCliente.body.id, true, ana.token, 0).expect(204);
+      expect((await orden()).estado).toBe('ESPERANDO_REPUESTO');
+
+      // Subir el precio de lo ya aprobado abre otra ronda de aprobación.
+      await correccion(delTaller.body.id)
+        .send({
+          descripcion: 'Pastillas de freno',
+          cantidad: 2,
+          precioUnitario: 30000,
+          motivo: 'Gastadas bajo el mínimo',
+        })
+        .expect(204);
+      const { body: lista } = await http()
+        .get(`/ordenes/${ordenId}/propuestas`)
+        .set('Authorization', ana.token)
+        .expect(200);
+      const reenviada = lista.find((p: { estado: string }) => p.estado === 'PENDIENTE');
+      await decidir(reenviada.id, true, ana.token, 60000).expect(204);
+
+      expect((await orden()).estado).toBe('ESPERANDO_REPUESTO');
+      await recibir(delCliente.body.id).expect(204);
+      expect((await orden()).estado).toBe('EN_REPARACION');
+    });
+
+    it('confirmar y recibir a la vez dejan la orden en reparación', async () => {
+      const { body } = await proponer(DEL_CLIENTE).expect(201);
+
+      const respuestas = await Promise.all([
+        decidir(body.id, true, ana.token, 0),
+        recibir(body.id),
+      ]);
+
+      expect(respuestas.map((r) => r.status)).toEqual([204, 204]);
+      expect((await orden()).estado).toBe('EN_REPARACION');
+    });
+
+    it('dos piezas recibidas a la vez dejan la orden en reparación', async () => {
+      const una = await proponer(DEL_CLIENTE).expect(201);
+      const otra = await proponer({ ...DEL_CLIENTE, descripcion: 'Espejo izquierdo' }).expect(201);
+      await decidir(una.body.id, true, ana.token, 0).expect(204);
+      await decidir(otra.body.id, true, ana.token, 0).expect(204);
+
+      const respuestas = await Promise.all([recibir(una.body.id), recibir(otra.body.id)]);
+
+      expect(respuestas.map((r) => r.status)).toEqual([204, 204]);
+      expect((await orden()).estado).toBe('EN_REPARACION');
+    });
+
+    it('solo mostrador la recibe, y solo si la trae el cliente y la orden sigue abierta', async () => {
+      const { body } = await proponer(DEL_CLIENTE).expect(201);
+      const delTaller = await proponer({ repuestoId: pastillas }).expect(201);
+
+      await recibir(body.id, ana.token).expect(403);
+      await recibir(body.id, meca.token).expect(403);
+      await recibir(delTaller.body.id).expect(400);
+      await prisma.orden.update({ where: { id: ordenId }, data: { estado: 'CANCELADA' } });
+      await recibir(body.id).expect(409);
+    });
+
+    it('solo una pieza del cliente puede llegar marcada como entregada', async () => {
+      await proponer({ repuestoId: pastillas, piezaEnTaller: true }).expect(400);
+    });
+  });
+
   it('rechazar no cambia el total y queda registrado', async () => {
     const { body } = await proponer({ repuestoId: pastillas }).expect(201);
 

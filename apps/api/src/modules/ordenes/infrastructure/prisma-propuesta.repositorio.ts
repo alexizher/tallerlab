@@ -28,6 +28,8 @@ type FilaPropuesta = DatosPiezaOrden & {
   estado: 'PENDIENTE' | 'ESPERANDO_PAGO' | 'APROBADA' | 'RECHAZADA';
   requierePagoAnticipado: boolean;
   comprobanteKey: string | null;
+  piezaEntregadaEn: Date | null;
+  piezaRecibidaPor: string | null;
 };
 
 function aPropuesta(f: FilaPropuesta): Propuesta {
@@ -47,6 +49,8 @@ function aPropuesta(f: FilaPropuesta): Propuesta {
     estado: f.estado,
     requierePagoAnticipado: f.requierePagoAnticipado,
     tieneComprobante: f.comprobanteKey !== null,
+    piezaEntregadaEn: f.piezaEntregadaEn,
+    piezaRecibidaPor: f.piezaRecibidaPor,
     cantidad: Number(f.cantidad),
     precioUnitario: Number(f.precioUnitario),
   });
@@ -118,6 +122,7 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
       estado: f.estado,
       requierePagoAnticipado: f.requierePagoAnticipado,
       tieneComprobante: f.comprobanteKey !== null,
+      piezaEntregadaEn: f.piezaEntregadaEn?.toISOString() ?? null,
       fotos: f.evidencias.length,
       versionFotos: f.evidencias.map((e) => e.keyR2).join('|'),
       creadaEn: f.creadaEn.toISOString(),
@@ -141,7 +146,19 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
       select: { en: true },
     });
     const filas = await this.prisma.propuestaRepuesto.findMany({
-      where: { ordenId, estado: 'APROBADA', ...(entrada ? { creadaEn: { gte: entrada.en } } : {}) },
+      where: {
+        ordenId,
+        estado: 'APROBADA',
+        ...(entrada
+          ? {
+              OR: [
+                { creadaEn: { gte: entrada.en } },
+                // La pieza del cliente que no ha llegado se sigue esperando en otra ronda.
+                { procedencia: 'TRAIDO_POR_CLIENTE', piezaEntregadaEn: null },
+              ],
+            }
+          : {}),
+      },
       orderBy: { creadaEn: 'desc' },
     });
     return filas.map(aPropuesta);
@@ -153,6 +170,29 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
       select: { id: true, stock: true },
     });
     return new Map(filas.map((f) => [f.id, Number(f.stock)]));
+  }
+
+  async guardarPiezaRecibida(orden: Orden, propuesta: Propuesta): Promise<void> {
+    const eventos = orden.pullEvents();
+    const { id, descripcion, piezaEntregadaEn = null, piezaRecibidaPor = null } = propuesta.datos;
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.propuestaRepuesto.updateMany({
+        where: { id, estado: propuesta.datos.estado, piezaEntregadaEn: null },
+        data: { piezaEntregadaEn, piezaRecibidaPor },
+      });
+      // Otro la cambió entretanto: el reintento lee cómo quedó.
+      if (count === 0) throw new VersionDesactualizadaError();
+      await persistirOrden(tx, this.outbox, orden, eventos);
+      await tx.auditoria.create({
+        data: {
+          usuarioId: piezaRecibidaPor,
+          accion: 'RECIBIR_PIEZA_CLIENTE',
+          entidad: 'propuesta_repuesto',
+          entidadId: id,
+          datos: { tallerId: ContextoTaller.actual(), ordenId: orden.id, descripcion },
+        },
+      });
+    });
   }
 
   async guardarResolucion(
@@ -168,6 +208,8 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
         where: {
           id: propuesta.datos.id,
           estado: 'PENDIENTE',
+          // Si mostrador recibió la pieza entretanto, el reintento la lee ya recibida.
+          piezaEntregadaEn: propuesta.datos.piezaEntregadaEn ?? null,
           descripcion: propuesta.datos.descripcion,
           cantidad: propuesta.datos.cantidad,
           precioUnitario: propuesta.datos.precioUnitario,
@@ -203,9 +245,10 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
     antes: Propuesta,
     despues: Propuesta,
     autorId: string,
-  ): Promise<void> {
+  ): Promise<readonly string[]> {
     const eventos = orden.pullEvents();
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      let sinLinea: readonly string[] = [];
       const { id, estado, descripcion, cantidad, precioUnitario, motivo } = antes.datos;
       const { count } = await tx.propuestaRepuesto.updateMany({
         where: {
@@ -229,14 +272,19 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
       await persistirOrden(tx, this.outbox, orden, eventos);
       const reenvio = id !== despues.datos.id;
       if (estado === 'APROBADA') {
-        const linea = await tx.lineaOrden.findUnique({ where: { propuestaId: id } });
+        const linea = await tx.lineaOrden.findUnique({
+          where: { propuestaId: id },
+          include: { fotosInstalacion: { select: { keyR2: true } } },
+        });
         if (!linea || linea.ordenId !== orden.id) throw new PropuestaCambiadaError();
         await tx.orden.update({
           where: { id: orden.id },
           data: { total: { decrement: antes.total - (reenvio ? 0 : despues.total) } },
         });
-        if (reenvio) await tx.lineaOrden.delete({ where: { id: linea.id } });
-        else
+        if (reenvio) {
+          sinLinea = linea.fotosInstalacion.map((f) => f.keyR2);
+          await tx.lineaOrden.delete({ where: { id: linea.id } });
+        } else
           await tx.lineaOrden.update({
             where: { id: linea.id },
             data: {
@@ -279,6 +327,7 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
           },
         },
       });
+      return sinLinea;
     });
   }
 
@@ -405,6 +454,11 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
         data: { total: { decrement: valor }, version: { increment: 1 } },
       });
       if (count === 0) throw new VersionDesactualizadaError();
+      // Se leen con la orden ya bloqueada: una foto que se sube a la vez no queda sin borrar.
+      const deInstalacion = await tx.fotoInstalacion.findMany({
+        where: { lineaOrdenId: linea.id },
+        select: { keyR2: true },
+      });
       await tx.lineaOrden.delete({ where: { id: linea.id } });
       await tx.pago.updateMany({ where: { propuestaId: id }, data: { propuestaId: null } });
       await tx.evidencia.deleteMany({ where: { propuestaId: id } });
@@ -418,7 +472,10 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
           datos: { ordenId: orden.id, descripcion, cantidad, precioUnitario },
         },
       });
-      return { estado: 'OK', fotos: fotos.map((foto) => foto.keyR2) };
+      return {
+        estado: 'OK',
+        fotos: [...fotos, ...deInstalacion].map((foto) => foto.keyR2),
+      };
     });
   }
 
@@ -471,7 +528,12 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
   async guardarAnticipo(
     orden: Orden,
     propuesta: Propuesta,
-    pago: { metodo: MetodoPago; registradoPor: string; comprobanteKey: string },
+    pago: {
+      metodo: MetodoPago;
+      registradoPor: string;
+      comprobanteKey: string;
+      referencia: string | null;
+    },
   ): Promise<void> {
     const eventos = orden.pullEvents();
     const id = propuesta.datos.id;
@@ -499,6 +561,7 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
           valor: propuesta.total,
           metodo: pago.metodo,
           comprobanteKey: pago.comprobanteKey,
+          referencia: pago.referencia,
           registradoPor: pago.registradoPor,
         },
       });
@@ -508,7 +571,7 @@ export class PrismaPropuestaRepositorio implements PropuestaRepositorio {
           accion: 'ANTICIPO_REGISTRADO',
           entidad: 'propuesta_repuesto',
           entidadId: id,
-          datos: { valor: propuesta.total, metodo: pago.metodo },
+          datos: { valor: propuesta.total, metodo: pago.metodo, referencia: pago.referencia },
         },
       });
       await persistirOrden(tx, this.outbox, orden, eventos, [propuesta.comoLinea()]);

@@ -5,6 +5,8 @@ export interface MensajeCorreo {
   readonly html?: string;
   /** A dónde llega si alguien responde el correo. */
   readonly responderA?: string;
+  /** Dos envíos con la misma clave entregan un solo correo, aunque el primero pareciera fallar. */
+  readonly claveUnica?: string;
 }
 
 export interface EnviadorCorreo {
